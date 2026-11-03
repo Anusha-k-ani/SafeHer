@@ -41,6 +41,27 @@ export function LandingPage() {
         </div>
       </section>
 
+      <section className="border-y border-white/10 bg-[#0B1D33] px-4 py-16 sm:px-6">
+        <div className="mx-auto max-w-7xl">
+          <h2 className="text-3xl font-bold">See SurakshaSetu in action</h2>
+          <p className="mt-3 max-w-3xl text-white/70">Watch the citizen and authority walkthroughs to see how reporting and response work.</p>
+          <div className="mt-8 grid gap-8 lg:grid-cols-2">
+            {[
+              ["Citizen demo", "/demo/citizen-demo.mp4"],
+              ["Authority demo", "/demo/authority-demo.mp4"],
+            ].map(([title, src]) => (
+              <article key={src} className="overflow-hidden rounded-2xl border border-white/10 bg-white/5">
+                <h3 className="px-4 py-3 text-lg font-semibold">{title}</h3>
+                <video className="aspect-video w-full bg-black" controls preload="metadata" playsInline>
+                  <source src={src} type="video/mp4" />
+                  Your browser does not support MP4 video playback.
+                </video>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-16 sm:px-6 lg:grid-cols-2">
         <img src="/brand/characters/community-ally.jpg" alt="Original illustration of a community ally" className="rounded-[2rem] object-cover" />
         <div>
