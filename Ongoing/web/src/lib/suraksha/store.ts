@@ -170,6 +170,7 @@ function save(db: Db) {
   renameSync(tmp, file);
 }
 
+
 function nextId(db: Db, prefix: string): string {
   const id = `${prefix}-${String(db.seq).padStart(4, "0")}`;
   db.seq += 1;
@@ -212,17 +213,6 @@ export function districtPoints(): DistrictPoint[] {
   return districtsCache;
 }
 
-const hits = new Map<string, number[]>();
-
-function rateOk(key: string): boolean {
-  const now = Date.now();
-  const window = (hits.get(key) || []).filter((t) => now - t < 60 * 60 * 1000);
-  if (window.length >= 20) return false;
-  window.push(now);
-  hits.set(key, window);
-  return true;
-}
-
 function assertOccurredAt(value: string) {
   const when = Date.parse(value);
   if (Number.isNaN(when)) throw new Error("Occurrence time is invalid.");
@@ -230,7 +220,6 @@ function assertOccurredAt(value: string) {
 }
 
 export async function createReport(ownerId: string, input: { category: string; when: "now" | "past"; occurred_at: string; description?: string; lat: number | null; lon: number | null; client_id?: string }): Promise<IncidentReport> {
-  if (!rateOk(ownerId)) throw new Error("Too many submissions this hour.");
   if (!(INCIDENT_CATEGORIES as readonly string[]).includes(input.category)) {
     throw new Error("Choose a listed incident type.");
   }
@@ -306,7 +295,6 @@ export function reviewReport(actor: { id: string; role: Role }, id: string, stat
 }
 
 export async function createSos(ownerId: string, lat: number | null, lon: number | null): Promise<SosAlert> {
-  if (!rateOk(`sos:${ownerId}`)) throw new Error("Too many SOS attempts this hour.");
   const db = load();
   const recent = db.sos.find((row) => {
     if (row.owner_id !== ownerId || ["resolved", "cancelled"].includes(row.status)) return false;
@@ -524,7 +512,6 @@ export function reassignTask(actor: { id: string; role: Role }, taskId: string, 
 }
 
 export function createLight(ownerId: string, input: { fault: string; description?: string; lat: number | null; lon: number | null }): StreetlightReport {
-  if (!rateOk(`light:${ownerId}`)) throw new Error("Too many submissions this hour.");
   const db = load();
   const row: StreetlightReport = {
     id: nextId(db, "LGT"),

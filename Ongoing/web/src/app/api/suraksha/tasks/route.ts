@@ -3,7 +3,7 @@ import { advanceTask, createTask, listTasks, listUnits, reassignTask, setUnitAva
 
 export async function GET(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     return json({ ok: true, tasks: listTasks(user.role, user.id), units: user.role === "public" ? [] : listUnits() });
   } catch (error) {
     return fail(error, 401);
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     const body = (await request.json()) as { type?: string; unit_id?: string; instruction?: string; district?: string | null; latitude?: number | null; longitude?: number | null; report_id?: string | null };
     if (!body.type || !body.unit_id) throw new Error("type and unit_id are required");
     return json({
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     const body = (await request.json()) as { id?: string; action?: string; status?: PatrolTask["status"]; unit_id?: string; note?: string; availability?: PatrolUnit["availability"] };
     if (body.action === "availability" && body.unit_id && body.availability) {
       return json({ ok: true, unit: setUnitAvailability(user, body.unit_id, body.availability) });

@@ -1,9 +1,10 @@
 import { fail, json, requireUser } from "@/lib/suraksha/http";
 import { advanceLight, createLight, listLights, reportLightToPolice, type StreetlightReport } from "@/lib/suraksha/store";
+import { enforceRateLimit } from "@/lib/suraksha/rate-limit";
 
 export async function GET(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     return json({ ok: true, lights: listLights(user.role, user.id) });
   } catch (error) {
     return fail(error, 401);
@@ -12,8 +13,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     if (user.role !== "public" && user.role !== "admin") throw new Error("Public login is required to report a streetlight.");
+    await enforceRateLimit(`light:${user.id}`, 10, 3600);
     const body = (await request.json()) as { fault?: string; description?: string; lat?: number | null; lon?: number | null };
     if (!body.fault) throw new Error("Choose a fault type.");
     return json({
@@ -27,7 +29,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     const body = (await request.json()) as { id?: string; status?: StreetlightReport["status"]; reason?: string; action?: string };
     if (!body.id) throw new Error("id is required");
     if (body.action === "report_to_police") return json({ ok: true, light: reportLightToPolice(user, body.id) });

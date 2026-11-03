@@ -59,13 +59,19 @@ export function StreetMapView() {
       loadMapPoints().then(setPoints),
       loadStreets().then((strs) => {
         setStreets(strs);
-        setAreas(getUniqueAreas(strs));
+        setAreas((current) =>
+          [...new Set([...current, ...getUniqueAreas(strs)])].sort(),
+        );
       }),
       fetch("/data/community-synthetic.json")
         .then((res) => (res.ok ? res.json() : []))
-        .then((rows: CommunityMapPoint[]) =>
-          setCommunityPoints(rows.map((r) => ({ ...r, is_synthetic: true }))),
-        )
+        .then((rows: CommunityMapPoint[]) => {
+          const reports = rows.map((r) => ({ ...r, is_synthetic: true }));
+          setCommunityPoints(reports);
+          setAreas((current) =>
+            [...new Set([...current, ...reports.map((report) => report.area)])].sort(),
+          );
+        })
         .catch(() => setCommunityPoints([])),
       loadAnalysisHotspots()
         .then(setHotspots)
@@ -139,6 +145,7 @@ export function StreetMapView() {
     () => hotspots.filter((h) => hotspotMatches(h, filters)),
     [hotspots, filters]
   );
+  const streetDataAvailable = points.length > 0 && streets.length > 0;
 
   if (loading) {
     return (
@@ -168,12 +175,18 @@ export function StreetMapView() {
               <label className="flex items-center gap-2 text-sm text-[#374151]">
                 <input
                   type="checkbox"
-                  checked={showInfrastructure}
+                  checked={showInfrastructure && streetDataAvailable}
+                  disabled={!streetDataAvailable}
                   onChange={(e) => setShowInfrastructure(e.target.checked)}
                   className="rounded border-[#D1D5DB]"
                 />
-                OSM infrastructure streets
+                OSM infrastructure streets{!streetDataAvailable ? " (unavailable)" : ""}
               </label>
+              {!streetDataAvailable && (
+                <p role="status" className="pl-6 text-xs text-[#6B7280]">
+                  Street score files are not included in this checkout. Community reports and analysis hotspots are still available.
+                </p>
+              )}
               <label className="flex items-center gap-2 text-sm text-[#374151]">
                 <input
                   type="checkbox"
@@ -216,57 +229,61 @@ export function StreetMapView() {
               )}
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B7280]">
-                Safety Level (OSM)
-              </label>
-              <Select value={selectedLevel} onValueChange={setSelectedLevel}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All levels" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All levels</SelectItem>
-                  {LEVELS.map((l) => (
-                    <SelectItem key={l} value={l}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {streetDataAvailable && (
+              <>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B7280]">
+                    Safety Level (OSM)
+                  </label>
+                  <Select value={selectedLevel} onValueChange={setSelectedLevel}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="All levels" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All levels</SelectItem>
+                      {LEVELS.map((l) => (
+                        <SelectItem key={l} value={l}>
+                          {l}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B7280]">
-                Score range: {scoreRange[0].toFixed(1)} – {scoreRange[1].toFixed(1)}
-              </label>
-              <Slider
-                min={3}
-                max={10}
-                step={0.1}
-                value={scoreRange}
-                onValueChange={(v) => setScoreRange(v as [number, number])}
-              />
-            </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B7280]">
+                    Score range: {scoreRange[0].toFixed(1)} – {scoreRange[1].toFixed(1)}
+                  </label>
+                  <Slider
+                    min={3}
+                    max={10}
+                    step={0.1}
+                    value={scoreRange}
+                    onValueChange={(v) => setScoreRange(v as [number, number])}
+                  />
+                </div>
 
-            <label className="flex items-center gap-2 text-sm text-[#374151]">
-              <input
-                type="checkbox"
-                checked={cctvOnly}
-                onChange={(e) => setCctvOnly(e.target.checked)}
-                className="rounded border-[#D1D5DB]"
-              />
-              CCTV coverage only
-            </label>
+                <label className="flex items-center gap-2 text-sm text-[#374151]">
+                  <input
+                    type="checkbox"
+                    checked={cctvOnly}
+                    onChange={(e) => setCctvOnly(e.target.checked)}
+                    className="rounded border-[#D1D5DB]"
+                  />
+                  CCTV coverage only
+                </label>
 
-            <label className="flex items-center gap-2 text-sm text-[#374151]">
-              <input
-                type="checkbox"
-                checked={minBusStops}
-                onChange={(e) => setMinBusStops(e.target.checked)}
-                className="rounded border-[#D1D5DB]"
-              />
-              3+ bus stops within 500m
-            </label>
+                <label className="flex items-center gap-2 text-sm text-[#374151]">
+                  <input
+                    type="checkbox"
+                    checked={minBusStops}
+                    onChange={(e) => setMinBusStops(e.target.checked)}
+                    className="rounded border-[#D1D5DB]"
+                  />
+                  3+ bus stops within 500m
+                </label>
+              </>
+            )}
 
             <p className="text-sm text-[#6B7280]">
               Showing{" "}

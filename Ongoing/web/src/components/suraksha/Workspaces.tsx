@@ -71,6 +71,7 @@ export function Overview() {
   }
   useEffect(() => {
     api("/api/suraksha/inbox").then((d) => setData(d.overview)).catch((e) => setError(e.message));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetches analysis asynchronously and updates when the request settles.
     loadAnalysis().catch(() => setAnalysis(null));
   }, []);
   useEffect(() => {
@@ -132,6 +133,7 @@ export function AlertsBoard({ role }: { role: Role }) {
     setAlerts(sos.alerts);
     setUnits(tasks.units);
   }
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads alerts and units asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   const visible = alerts.filter((alert) => !statusFilter || sosPublicLabel(alert.status as never) === statusFilter);
   return (
@@ -181,6 +183,7 @@ export function IncidentsBoard({ role }: { role: Role }) {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   async function load() { setReports((await api("/api/suraksha/reports")).reports); }
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads reports asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   const canReview = role === "supervisor" || role === "reviewer" || role === "admin";
   const visible = reports.filter((report) => {
@@ -365,6 +368,7 @@ export function PatrolCommand({ role }: { role: Role }) {
     setTasks(data.tasks);
     setUnits(data.units);
   }
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads patrol units asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   return (
     <div className="space-y-3 p-4">
@@ -403,6 +407,7 @@ export function PatrolMobile() {
   const [tasks, setTasks] = useState<{ id: string; type: string; status: string; instruction: string; latitude: number | null; longitude: number | null }[]>([]);
   const [error, setError] = useState("");
   async function load() { setTasks((await api("/api/suraksha/tasks")).tasks); }
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads tasks asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   async function go(id: string, status: string) {
     try { await api("/api/suraksha/tasks", "PATCH", { id, status, note: "Updated from the patrol screen" }); await load(); }
@@ -450,6 +455,7 @@ export function LightsBoard({ role }: { role: Role }) {
   const [lights, setLights] = useState<{ id: string; fault: string; description: string; status: string; created_at: string; location: { district: string | null; note: string }; rejection_reason: string | null }[]>([]);
   const [error, setError] = useState("");
   async function load() { setLights((await api("/api/suraksha/lights")).lights); }
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads streetlight reports asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   async function go(id: string, status: string) {
     try { await api("/api/suraksha/lights", "PATCH", { id, status, reason: status === "rejected" ? "Location was not verified." : undefined }); await load(); }

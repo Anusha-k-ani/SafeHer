@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cc946282-0775-456b-ae0b-51953c1cbb7d",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\candidate.json",
+  "output": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\safeher-architecture.html",
+  "specification": {
+    "sha256": "07e322e8d9fc886f763f2046df22883fc1d0617366ed838b30e2a0e6f1393634",
+    "bytes": 6096
+  },
+  "artifact": {
+    "sha256": "85ec31681399b2bfc9b72d9984821c9ea40bd8a6f68b6c27f06adacbddc58c3e",
+    "bytes": 855191
+  }
+}

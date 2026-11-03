@@ -1,54 +1,38 @@
-import { createHmac, timingSafeEqual } from "crypto";
-import { DEMO_USERS, homeFor, type Role } from "./domain";
+import { createSupabaseServer, supabaseConfigured } from "@/lib/supabase-server";
+import type { Role } from "./domain";
 
-export const SESSION_COOKIE = "suraksha_session";
+export const SESSION_COOKIE = "sb-access-token";
+export const REFRESH_COOKIE = "sb-refresh-token";
+const ROLES: Role[] = ["public", "supervisor", "reviewer", "patrol", "municipal", "admin"];
 
-export type Session = { id: string; name: string; role: Role; username?: string; exp: number };
+export type Session = { id: string; name: string; role: Role; username: string; accessToken: string };
 
-function secret(): string {
-  return process.env.SURAKSHA_SECRET?.trim() || process.env.ADMIN_PASSWORD?.trim() || "suraksha-local-demo";
+export function tokensFromRequest(request: Request): { accessToken: string | null; refreshToken: string | null } {
+  const cookies = new Map((request.headers.get("cookie") || "").split(";").map((item) => {
+    const [key, ...rest] = item.trim().split("=");
+    try { return [key, decodeURIComponent(rest.join("="))]; } catch { return [key, ""]; }
+  }));
+  return { accessToken: cookies.get(SESSION_COOKIE) || null, refreshToken: cookies.get(REFRESH_COOKIE) || null };
 }
 
-function sign(body: string): string {
-  return createHmac("sha256", secret()).update(body).digest("base64url");
+export async function sessionFromTokens(accessToken: string | null | undefined): Promise<Session | null> {
+  if (!accessToken || !supabaseConfigured()) return null;
+  const client = createSupabaseServer(accessToken);
+  const { data: { user }, error } = await client.auth.getUser(accessToken);
+  if (error || !user) return null;
+  const { data: profile, error: profileError } = await client.from("profiles")
+    .select("display_name, role, username").eq("id", user.id).single();
+  if (profileError || !profile || !ROLES.includes(profile.role as Role)) return null;
+  return {
+    id: user.id,
+    name: profile.display_name || user.user_metadata?.display_name || user.email || "User",
+    role: profile.role as Role,
+    username: profile.username || user.email || user.id,
+    accessToken,
+  };
 }
 
-export function issueSession(user: { id: string; name: string; role: Role; username?: string }): string {
-  const payload: Session = { id: user.id, name: user.name, role: user.role, username: user.username, exp: Date.now() + 12 * 60 * 60 * 1000 };
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${body}.${sign(body)}`;
-}
-
-export function sessionFromCookie(value: string | undefined | null): Session | null {
-  if (!value || !value.includes(".")) return null;
-  const [body, mac] = value.split(".");
-  const expected = sign(body);
-  const a = Buffer.from(mac);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  try {
-    const session = JSON.parse(Buffer.from(body, "base64url").toString()) as Session;
-    if (!session.exp || session.exp < Date.now()) return null;
-    return session;
-  } catch {
-    return null;
-  }
-}
-
-export function sessionFromRequest(request: Request): Session | null {
-  const header = request.headers.get("cookie") || "";
-  const part = header.split(";").map((s) => s.trim()).find((s) => s.startsWith(`${SESSION_COOKIE}=`));
-  if (!part) return null;
-  return sessionFromCookie(decodeURIComponent(part.slice(SESSION_COOKIE.length + 1)));
-}
-
-export function authenticate(username: string, password: string) {
-  const user = DEMO_USERS.find((u) => u.username === username.trim().toLowerCase());
-  if (!user || user.password !== password) return null;
-  return { id: user.id, name: user.name, role: user.role, username: user.username, home: homeFor(user.role) };
-}
-
-export function cookieHeader(token: string): string {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${12 * 60 * 60}${secure}`;
+export async function sessionFromRequest(request: Request): Promise<Session | null> {
+  const { accessToken } = tokensFromRequest(request);
+  return sessionFromTokens(accessToken);
 }

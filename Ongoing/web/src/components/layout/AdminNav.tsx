@@ -36,8 +36,8 @@ export function AdminNav() {
   async function logout() {
     setLoggingOut(true);
     try {
-      await fetch("/api/admin/logout", { method: "POST" });
-      router.push("/admin");
+      await fetch("/api/suraksha/session", { method: "DELETE" });
+      router.push("/login?kind=authority");
       router.refresh();
     } finally {
       setLoggingOut(false);

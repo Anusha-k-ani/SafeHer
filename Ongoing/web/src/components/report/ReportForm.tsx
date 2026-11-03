@@ -77,10 +77,38 @@ export function ReportForm() {
   }, []);
 
   useEffect(() => {
-    fetchLocation();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Starts browser geolocation; state updates arrive in its callbacks.
+    if (supabaseReady()) fetchLocation();
   }, [fetchLocation]);
 
   const progress = useMemo(() => ((step - 1) / 3) * 100, [step]);
+
+  if (!supabaseReady()) {
+    return (
+      <section className="mx-auto max-w-xl rounded-2xl border border-[#EDE9FE] bg-white p-6 shadow-sm sm:p-8">
+        <h2 className="text-xl font-extrabold text-[#111827]">
+          Community safety ratings are not configured
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-[#6B7280]">
+          This rating form needs Supabase. The local demo can still accept incident reports through the Suraksha workspace.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link
+            href="/report/incident"
+            className="rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-semibold text-white"
+          >
+            Open local incident form
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-xl border border-[#D1D5DB] px-4 py-3 text-sm font-semibold text-[#374151]"
+          >
+            Sign in to the demo
+          </Link>
+        </div>
+      </section>
+    );
+  }
 
   function resetAll() {
     setStep(1);

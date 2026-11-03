@@ -1,8 +1,8 @@
-import { cookieHeader, sessionFromRequest, SESSION_COOKIE } from "@/lib/suraksha/auth";
-import { fail, json, loginResponse } from "@/lib/suraksha/http";
+import { sessionFromRequest } from "@/lib/suraksha/auth";
+import { fail, json, loginResponse, logoutResponse } from "@/lib/suraksha/http";
 
 export async function GET(request: Request) {
-  const session = sessionFromRequest(request);
+  const session = await sessionFromRequest(request);
   if (!session) return json({ ok: false, user: null }, 401);
   return json({
     ok: true,
@@ -17,15 +17,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { username?: string; password?: string };
-    return loginResponse(body.username || "", body.password || "");
+    const body = (await request.json()) as { email?: string; password?: string };
+    return loginResponse(body.email || "", body.password || "");
   } catch (error) {
     return fail(error);
   }
 }
 
-export async function DELETE() {
-  const res = json({ ok: true });
-  res.headers.set("Set-Cookie", `${SESSION_COOKIE}=; HttpOnly; Path=/; Max-Age=0`);
-  return res;
+export async function DELETE(request: Request) {
+  return logoutResponse(request);
 }

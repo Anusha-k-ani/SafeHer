@@ -11,8 +11,8 @@ function LoginForm() {
   const { refresh } = useSession();
   const params = useSearchParams();
   const [kind, setKind] = useState<"user" | "authority">(params.get("kind") === "authority" ? "authority" : "user");
-  const [username, setUsername] = useState(kind === "user" ? "citizen" : "supervisor");
-  const [password, setPassword] = useState("suraksha-demo");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
   async function onSubmit(event: FormEvent) {
@@ -21,7 +21,7 @@ function LoginForm() {
     const res = await fetch("/api/suraksha/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ email, password }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -39,7 +39,9 @@ function LoginForm() {
       return;
     }
     await refresh();
-    router.push(data.home || "/");
+    const requestedNext = params.get("next");
+    const nextPath = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : data.home || "/";
+    router.push(nextPath);
     router.refresh();
   }
 
@@ -56,7 +58,6 @@ function LoginForm() {
             type="button"
             onClick={() => {
               setKind(item);
-              setUsername(item === "user" ? "citizen" : "supervisor");
             }}
             className={`rounded-lg px-3 py-3 text-sm font-semibold ${kind === item ? "bg-[#0F766E] text-white" : "text-[#17324D]"}`}
           >
@@ -66,8 +67,8 @@ function LoginForm() {
       </div>
       <form onSubmit={onSubmit} className="mt-4 space-y-3 rounded-2xl border border-[#D8E0E8] bg-white p-5">
         <label className="block text-sm font-semibold text-[#1F2937]">
-          Username
-          <input className="mt-1 w-full rounded-lg border border-[#D8E0E8] px-3 py-2" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+          Email
+          <input className="mt-1 w-full rounded-lg border border-[#D8E0E8] px-3 py-2" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
         </label>
         <label className="block text-sm font-semibold text-[#1F2937]">
           Password
@@ -77,9 +78,7 @@ function LoginForm() {
         <button className="h-11 w-full rounded-lg bg-[#0F766E] text-sm font-semibold text-white" type="submit">
           Sign in
         </button>
-        <p className="text-xs text-[#64748B]">
-          Presentation accounts use the password suraksha-demo. Authority usernames: supervisor, reviewer, patrol, municipal, admin.
-        </p>
+        <p className="text-xs text-[#64748B]">Sign in with the email and password provided for your Supabase account. Access depends on the role assigned to your profile.</p>
       </form>
     </main>
   );

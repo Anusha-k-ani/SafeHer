@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\candidate.json",
+    "sha256": "f567acba021e26dc7d1f9cfcbf4839d09ce33ef83aa2a2ca47d8931593fdd8ee",
+    "bytes": 8786
+  },
+  "artifact": {
+    "path": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\safeher-architecture.html",
+    "sha256": "85ec31681399b2bfc9b72d9984821c9ea40bd8a6f68b6c27f06adacbddc58c3e",
+    "bytes": 855191
+  },
+  "gates": {
+    "validate": "fail",
+    "deliver": "not-run",
+    "check": "not-run",
+    "browser-check": "not-run"
+  },
+  "failedStage": "validate",
+  "diagnostics": [
+    {
+      "code": "clean-flow/endpoint-side-direction",
+      "severity": "error",
+      "message": "[clean-flow/endpoint-side-direction] architecture connections[7] id \"artifacts-web\" \"analysis-artifacts\" -> \"web-ui\" first segment 0 [1125, 210] -> [735, 210] does not honor fromSide \"top\" — it must run vertical upward; keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 7,
+        "id": "artifacts-web",
+        "from": "analysis-artifacts",
+        "to": "web-ui"
+      },
+      "evidence": {
+        "endpoint": "source",
+        "authoredField": "fromSide",
+        "sideOrigin": "authored",
+        "side": "top",
+        "segmentIndex": 0,
+        "from": [
+          1125,
+          210
+        ],
+        "to": [
+          735,
+          210
+        ],
+        "expectedAxis": "vertical",
+        "expectedDirection": "upward"
+      },
+      "supportedFixes": [
+        "keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments"
+      ]
+    },
+    {
+      "code": "clean-flow/edge-through-node",
+      "severity": "error",
+      "message": "[clean-flow/edge-through-node] architecture connections[7] id \"artifacts-web\" \"analysis-artifacts\" -> \"web-ui\" crosses component \"web-api\" (unrelated to this relationship) on segment 2 [735, 288] -> [345, 288] (2px clearance) — if the authored fromSide/toSide are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust fromSide/toSide, set route/via, or move the component.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 7,
+        "id": "artifacts-web",
+        "from": "analysis-artifacts",
+        "to": "web-ui"
+      },
+      "evidence": {
+        "obstacleKind": "component",
+        "obstacleId": "web-api",
+        "segmentIndex": 2,
+        "from": [
+          735,
+          288
+        ],
+        "to": [
+          345,
+          288
+        ],
+        "clearancePx": 2
+      },
+      "supportedFixes": [
+        "if the authored fromSide/toSide are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust fromSide/toSide, set route/via, or move the component"
+      ]
+    },
+    {
+      "code": "clean-flow/endpoint-side-direction",
+      "severity": "error",
+      "message": "[clean-flow/endpoint-side-direction] architecture connections[7] id \"artifacts-web\" \"analysis-artifacts\" -> \"web-ui\" final segment 2 [735, 288] -> [345, 288] does not honor toSide \"bottom\" — it must run vertical upward from below; keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 7,
+        "id": "artifacts-web",
+        "from": "analysis-artifacts",
+        "to": "web-ui"
+      },
+      "evidence": {
+        "endpoint": "target",
+        "authoredField": "toSide",
+        "sideOrigin": "authored",
+        "side": "bottom",
+        "segmentIndex": 2,
+        "from": [
+          735,
+          288
+        ],
+        "to": [
+          345,
+          288
+        ],
+        "expectedAxis": "vertical",
+        "expectedDirection": "upward from below"
+      },
+      "supportedFixes": [
+        "keep automatic routing so the renderer can use a side-aware bridge, or set truthful fromSide/toSide with perpendicular via segments"
+      ]
+    },
+    {
+      "code": "clean-flow/edge-through-node",
+      "severity": "error",
+      "message": "[clean-flow/edge-through-node] architecture connections[7] id \"artifacts-web\" \"analysis-artifacts\" -> \"web-ui\" crosses component \"analysis\" (unrelated to this relationship) on segment 0 [1125, 210] -> [735, 210] (2px clearance) — if the authored fromSide/toSide are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust fromSide/toSide, set route/via, or move the component.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 7,
+        "id": "artifacts-web",
+        "from": "analysis-artifacts",
+        "to": "web-ui"
+      },
+      "evidence": {
+        "obstacleKind": "component",
+        "obstacleId": "analysis",
+        "segmentIndex": 0,
+        "from": [
+          1125,
+          210
+        ],
+        "to": [
+          735,
+          210
+        ],
+        "clearancePx": 2
+      },
+      "supportedFixes": [
+        "if the authored fromSide/toSide are not required by the user, remove them so the renderer can re-plan; otherwise preserve that intent and adjust fromSide/toSide, set route/via, or move the component"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 4,
+    "shown": 4,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\review-2\\safeher-architecture.finalize.json",
+    "summaryReceipt": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\review-2\\safeher-architecture.finalize-summary.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-03T06:45:19.374Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3410,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "nextAction": {
+    "action": "edit-in-place",
+    "candidate": "C:\\SafeHer\\SafeHer\\.archify\\architecture-safeher-20261103-000000\\candidate.json",
+    "constraint": "Preserve all semantics and user-fixed geometry. Use references/architecture-layout-repair.md to choose a local repair or connected-scene reflow; edit the existing candidate.",
+    "then": "finalize-once"
+  }
+}

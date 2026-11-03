@@ -54,6 +54,7 @@ export default function EmergencyPage() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(TRUSTED_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate a browser-only saved contact after mount.
       if (saved) setTrusted(saved);
     } catch {
       /* ignore */
@@ -134,7 +135,7 @@ export default function EmergencyPage() {
   }
 
   function callAndShare(number: string) {
-    window.location.href = `tel:${number}`;
+    window.location.assign(`tel:${number}`);
     setTimeout(() => shareLocation(), 800);
   }
 

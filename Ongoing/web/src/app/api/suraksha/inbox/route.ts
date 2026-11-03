@@ -3,7 +3,7 @@ import { listAudit, listNotices, overview } from "@/lib/suraksha/store";
 
 export async function GET(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     return json({
       ok: true,
       notices: listNotices(user.id),

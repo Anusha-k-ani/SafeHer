@@ -1,10 +1,11 @@
 import { fail, json, requireUser } from "@/lib/suraksha/http";
 import { scheduleAnalysis } from "@/lib/suraksha/refresh";
 import { createReport, listReports, reviewReport, type IncidentReport } from "@/lib/suraksha/store";
+import { enforceRateLimit } from "@/lib/suraksha/rate-limit";
 
 export async function GET(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     return json({ ok: true, reports: listReports(user.role, user.id) });
   } catch (error) {
     return fail(error, 401);
@@ -13,7 +14,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
+    await enforceRateLimit(`report:${user.id}`, 10, 3600);
     if (user.role !== "public" && user.role !== "admin") throw new Error("Public login is required to file a report.");
     const body = (await request.json()) as { category?: string; when?: "now" | "past"; occurred_at?: string; description?: string; lat?: number | null; lon?: number | null; client_id?: string };
     if (!body.category) throw new Error("Choose an incident type.");
@@ -35,7 +37,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     const body = (await request.json()) as { id?: string; status?: IncidentReport["status"]; reason?: string };
     if (!body.id || !body.status) throw new Error("id and status are required");
     const report = reviewReport(user, body.id, body.status, body.reason);

@@ -43,6 +43,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Refreshes session from the API and updates after the request.
     refresh().catch(() => setLoading(false));
   }, [refresh]);
 

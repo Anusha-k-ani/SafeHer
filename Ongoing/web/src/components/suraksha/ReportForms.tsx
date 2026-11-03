@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { INCIDENT_CATEGORIES, LIGHT_FAULTS } from "@/lib/suraksha/domain";
 
 function localDateTime(date = new Date()) {
@@ -24,17 +24,12 @@ export function IncidentForm() {
   const [when, setWhen] = useState<"now" | "past">("now");
   const [category, setCategory] = useState<string>(INCIDENT_CATEGORIES[0]);
   const [occurred, setOccurred] = useState("");
-  const [nowLabel, setNowLabel] = useState("");
   const [description, setDescription] = useState("");
   const [lat, setLat] = useState("");
   const [lon, setLon] = useState("");
   const [note, setNote] = useState("");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (when === "now") setNowLabel(localDateTime());
-  }, [when]);
 
   async function useGps() {
     const fix = await locate();
@@ -48,7 +43,6 @@ export function IncidentForm() {
     setError("");
     setResult("");
     const captured = new Date();
-    if (when === "now") setNowLabel(localDateTime(captured));
     const res = await fetch("/api/suraksha/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -92,7 +86,7 @@ export function IncidentForm() {
       {when === "now" ? (
         <label className="block text-sm font-semibold">
           Date and time
-          <input readOnly className="mt-1 w-full rounded-lg border border-[#D8E0E8] bg-[#F5F7FA] px-3 py-2" value={nowLabel} />
+          <input readOnly className="mt-1 w-full rounded-lg border border-[#D8E0E8] bg-[#F5F7FA] px-3 py-2" value={localDateTime()} />
         </label>
       ) : (
         <label className="block text-sm font-semibold">

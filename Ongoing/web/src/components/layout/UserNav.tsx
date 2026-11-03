@@ -64,7 +64,10 @@ export function UserNav() {
           )}
           {!loading && user && !authority && <AccountMenu />}
           {!loading && authority && (
-            <Link href={user.role === "patrol" ? "/patrol" : user.role === "municipal" ? "/municipal" : "/authority"} className="ml-2 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold">
+            <Link
+              href={user?.role === "patrol" ? "/patrol" : user?.role === "municipal" ? "/municipal" : "/authority"}
+              className="ml-2 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold"
+            >
               Open workspace
             </Link>
           )}

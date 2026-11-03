@@ -20,7 +20,7 @@ function analysisJson(name: string): unknown {
 
 export async function GET(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     if (!canReviewIncidents(user.role)) throw new Error("Not allowed to export operational reports.");
     const kind = new URL(request.url).searchParams.get("kind") || "incidents";
     if (kind === "incidents") {

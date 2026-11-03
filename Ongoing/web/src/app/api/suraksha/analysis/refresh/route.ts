@@ -3,7 +3,7 @@ import { readRefresh, scheduleAnalysis } from "@/lib/suraksha/refresh";
 
 export async function GET(request: Request) {
   try {
-    requireUser(request);
+    await requireUser(request);
     return json({ ok: true, refresh: readRefresh() });
   } catch (error) {
     return fail(error, 401);
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = requireUser(request);
+    const user = await requireUser(request);
     if (!["supervisor", "reviewer", "admin"].includes(user.role)) {
       throw new Error("Only authority roles can refresh analysis.");
     }
