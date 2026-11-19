@@ -26,7 +26,7 @@ export default async function SettingsPage() {
       </section>
       <section className="rounded-2xl border border-[#D8E0E8] bg-white p-4 text-sm text-[#64748B]">
         <h2 className="font-semibold text-[#17324D]">Accounts</h2>
-        <p className="mt-2">This build uses local demonstration accounts. They are not operational police credentials. Password hashing and public registration are not implemented.</p>
+        <p className="mt-2">Public registration creates citizen accounts only. Authority access requires a separately assigned role and does not create operational police credentials.</p>
       </section>
     </main>
   );

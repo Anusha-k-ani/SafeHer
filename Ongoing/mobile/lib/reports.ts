@@ -1,3 +1,8 @@
+/**
+ * Legacy direct-Supabase community reports helper.
+ * Suraksha workflows now go through lib/suraksha.ts → web /api/suraksha/*.
+ * Kept only for offline synthetic map demos; do not use for new product flows.
+ */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getTimeOfDay } from "./areas";
 import type { IncidentType, ReportKind } from "./incidents";

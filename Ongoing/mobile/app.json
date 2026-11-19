@@ -16,7 +16,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#7C3AED",
+        "backgroundColor": "#0F766E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -43,7 +43,7 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#7C3AED"
+          "backgroundColor": "#0F766E"
         }
       ],
       [
@@ -51,10 +51,18 @@
         {
           "locationWhenInUsePermission": "Allow SafeHer to use your location for safety reports and emergency live location sharing."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "65dba9d7-4b24-4355-a830-9262fe2aa0c9"
+      }
+    },
+    "owner": "aman9691"
   }
 }

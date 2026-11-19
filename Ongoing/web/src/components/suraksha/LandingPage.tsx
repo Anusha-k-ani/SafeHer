@@ -11,7 +11,6 @@ export function LandingPage() {
             A smarter way to report concerns, understand safety patterns and help communities build safer public spaces.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/login" className="rounded-xl bg-teal-500 px-5 py-3 text-sm font-semibold text-[#062017]">Report Incident</Link>
             <Link href="/map" className="rounded-xl border border-white/20 px-5 py-3 text-sm font-semibold">Explore Safety Map</Link>
           </div>
         </div>

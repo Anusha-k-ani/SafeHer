@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { INCIDENT_CATEGORIES, LIGHT_FAULTS } from "@/lib/suraksha/domain";
 
 function localDateTime(date = new Date()) {
@@ -24,18 +24,39 @@ export function IncidentForm() {
   const [when, setWhen] = useState<"now" | "past">("now");
   const [category, setCategory] = useState<string>(INCIDENT_CATEGORIES[0]);
   const [occurred, setOccurred] = useState("");
+  const [capturedAt, setCapturedAt] = useState<Date | null>(null);
   const [description, setDescription] = useState("");
   const [lat, setLat] = useState("");
   const [lon, setLon] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState("Capturing the current time and requesting your location…");
+  const [locating, setLocating] = useState(true);
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    let active = true;
+    const openedAt = new Date();
+    setCapturedAt(openedAt);
+    setOccurred(new Date(openedAt.getTime() - openedAt.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
+    locate().then((fix) => {
+      if (!active) return;
+      setNote(fix.error || "Your current location was added automatically. You can edit the coordinates below.");
+      if (fix.lat != null && fix.lon != null) {
+        setLat(String(fix.lat));
+        setLon(String(fix.lon));
+      }
+      setLocating(false);
+    });
+    return () => { active = false; };
+  }, []);
+
   async function useGps() {
+    setLocating(true);
     const fix = await locate();
     setNote(fix.error || "Location filled from this device.");
     if (fix.lat != null) setLat(String(fix.lat));
     if (fix.lon != null) setLon(String(fix.lon));
+    setLocating(false);
   }
 
   async function onSubmit(event: FormEvent) {
@@ -49,7 +70,7 @@ export function IncidentForm() {
       body: JSON.stringify({
         category,
         when,
-        occurred_at: when === "past" && occurred ? new Date(occurred).toISOString() : captured.toISOString(),
+        occurred_at: when === "past" && occurred ? new Date(occurred).toISOString() : (capturedAt || captured).toISOString(),
         description,
         lat: lat ? Number(lat) : null,
         lon: lon ? Number(lon) : null,
@@ -86,7 +107,7 @@ export function IncidentForm() {
       {when === "now" ? (
         <label className="block text-sm font-semibold">
           Date and time
-          <input readOnly className="mt-1 w-full rounded-lg border border-[#D8E0E8] bg-[#F5F7FA] px-3 py-2" value={localDateTime()} />
+          <input readOnly className="mt-1 w-full rounded-lg border border-[#D8E0E8] bg-[#F5F7FA] px-3 py-2" value={capturedAt ? localDateTime(capturedAt) : "Capturing…"} />
         </label>
       ) : (
         <label className="block text-sm font-semibold">
@@ -98,7 +119,10 @@ export function IncidentForm() {
         <label className="text-sm font-semibold">Latitude<input className="mt-1 w-full rounded-lg border border-[#D8E0E8] px-3 py-2" value={lat} onChange={(e) => setLat(e.target.value)} inputMode="decimal" /></label>
         <label className="text-sm font-semibold">Longitude<input className="mt-1 w-full rounded-lg border border-[#D8E0E8] px-3 py-2" value={lon} onChange={(e) => setLon(e.target.value)} inputMode="decimal" /></label>
       </div>
-      <button type="button" onClick={useGps} className="rounded-lg border border-[#D8E0E8] bg-white px-3 py-2 text-sm font-semibold text-[#17324D]">Use my location</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={useGps} disabled={locating} className="rounded-lg border border-[#D8E0E8] bg-white px-3 py-2 text-sm font-semibold text-[#17324D] disabled:opacity-60">{locating ? "Getting location…" : "Refresh my location"}</button>
+        <span className="text-xs text-[#64748B]">Location is optional. Coordinates are reverse-geocoded when the report is saved.</span>
+      </div>
       {note && <p className="text-sm text-[#64748B]">{note}</p>}
       <label className="block text-sm font-semibold">
         Short description (optional)

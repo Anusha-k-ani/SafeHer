@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
 import { Suspense } from "react";
 import { useSession } from "@/lib/suraksha/session-context";
@@ -80,6 +81,15 @@ function LoginForm() {
         </button>
         <p className="text-xs text-[#64748B]">Sign in with the email and password provided for your Supabase account. Access depends on the role assigned to your profile.</p>
       </form>
+      {kind === "user" && (
+        <p className="mt-5 text-center text-sm text-[#64748B]">
+          Don&apos;t have an account? <Link href="/signup" className="font-semibold text-[#0F766E] underline">Sign up</Link>
+        </p>
+      )}
+      <p className="mt-4 text-center text-sm text-[#64748B]">
+        Just exploring? <Link href="/demo/citizen" className="font-semibold text-[#0F766E] underline">Citizen demo</Link>
+        {" · "}<Link href="/demo/authority" className="font-semibold text-[#0F766E] underline">Authority demo</Link>
+      </p>
     </main>
   );
 }

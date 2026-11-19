@@ -104,7 +104,7 @@ export function RiskAlertButton({ compact = false, dock = false }: { compact?: b
 
 export function RiskAlertDock() {
   const pathname = usePathname();
-  if (pathname === "/sos") return null;
+  if (pathname === "/sos" || pathname.startsWith("/demo/")) return null;
   return (
     <div className="risk-dock" role="region" aria-label="Risk Alert">
       <RiskAlertButton dock />

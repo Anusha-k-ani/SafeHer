@@ -26,7 +26,7 @@ export default function ProfilePage() {
         <dt className="mt-3 text-[#64748B]">Role</dt>
         <dd className="font-semibold">{user.role}</dd>
       </dl>
-      <p className="text-sm text-[#64748B]">These are demonstration accounts. Password hashing and public registration are not implemented. Email is not stored, so username is shown instead.</p>
+      <p className="text-sm text-[#64748B]">Your email is used to sign in. Public registration creates citizen accounts; authority access is assigned separately.</p>
       <div className="flex gap-3">
         <Link href={homeFor(user.role)} className="rounded-xl bg-[#0B1D33] px-4 py-2 text-sm font-semibold text-white">Dashboard</Link>
         <button type="button" className="rounded-xl border px-4 py-2 text-sm font-semibold" onClick={() => logout().then(() => { location.href = "/"; })}>Logout</button>

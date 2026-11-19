@@ -33,7 +33,16 @@ export async function loginResponse(email: string, password: string) {
     await client.auth.signOut({ scope: "local" });
     return json({ ok: false, error: "This account has no profile. Contact an administrator." }, 403);
   }
-  const res = json({ ok: true, role: profile.role, name: profile.display_name || data.user.email, username: profile.username || data.user.email, home: homeFor(profile.role) });
+  const res = json({
+    ok: true,
+    role: profile.role,
+    name: profile.display_name || data.user.email,
+    username: profile.username || data.user.email,
+    home: homeFor(profile.role),
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+    expires_in: data.session.expires_in,
+  });
   const secure = process.env.NODE_ENV === "production";
   res.cookies.set(SESSION_COOKIE, data.session.access_token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: data.session.expires_in });
   res.cookies.set(REFRESH_COOKIE, data.session.refresh_token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });

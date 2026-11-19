@@ -22,6 +22,8 @@ const CITIZEN_ITEMS = [
 
 const PUBLIC_ITEMS = [
   { href: "/", label: "Home", icon: House },
+  { href: "/demo/citizen", label: "Citizen Demo", icon: BookOpen },
+  { href: "/demo/authority", label: "Authority Demo", icon: Files },
   { href: "/map", label: "Safety Map", icon: Map },
   { href: "/resources", label: "Safety Resources", icon: BookOpen },
   { href: "/about", label: "About", icon: Info },

@@ -8,11 +8,16 @@ const ROLES: Role[] = ["public", "supervisor", "reviewer", "patrol", "municipal"
 export type Session = { id: string; name: string; role: Role; username: string; accessToken: string };
 
 export function tokensFromRequest(request: Request): { accessToken: string | null; refreshToken: string | null } {
+  const auth = request.headers.get("authorization") || "";
+  const bearer = auth.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || null;
   const cookies = new Map((request.headers.get("cookie") || "").split(";").map((item) => {
     const [key, ...rest] = item.trim().split("=");
     try { return [key, decodeURIComponent(rest.join("="))]; } catch { return [key, ""]; }
   }));
-  return { accessToken: cookies.get(SESSION_COOKIE) || null, refreshToken: cookies.get(REFRESH_COOKIE) || null };
+  return {
+    accessToken: bearer || cookies.get(SESSION_COOKIE) || null,
+    refreshToken: cookies.get(REFRESH_COOKIE) || request.headers.get("x-refresh-token") || null,
+  };
 }
 
 export async function sessionFromTokens(accessToken: string | null | undefined): Promise<Session | null> {
