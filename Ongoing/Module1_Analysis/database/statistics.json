@@ -1,10 +1,10 @@
 {
   "module": "Incident Analysis, Geospatial Analysis and Hotspot Identification",
-  "generated_at": "2026-11-01T06:13:06.691637+00:00",
-  "folder": "/Users/anushak/Documents/3rd Semester/Ongoing/Module1_Analysis",
+  "generated_at": "2026-11-28T17:27:02.731823+00:00",
+  "folder": "/Users/anushak/Projects/3rd Semester/Ongoing/Module1_Analysis",
   "preprocess": {
-    "before": 1079,
-    "after": 1079,
+    "before": 1080,
+    "after": 1080,
     "dropped": {
       "dup": 0,
       "bad_coord": 0,
@@ -13,23 +13,24 @@
     }
   },
   "stats": {
-    "total_reports": 1079,
-    "incident_like": 534,
+    "total_reports": 1080,
+    "incident_like": 535,
     "safe_reports": 545,
-    "unsafe_reports": 534,
-    "harassment_flagged": 247,
+    "unsafe_reports": 535,
+    "harassment_flagged": 248,
     "synthetic": 1079,
-    "live": 0,
+    "live": 1,
     "recurring_hotspot_share_note": "See hotspots.json recurrence fields",
     "by_time_of_day": {
-      "evening": 119,
+      "evening": 120,
       "morning": 143,
       "afternoon": 140,
       "night": 132
     },
     "by_type": {
       "unsafe_feeling": 287,
-      "harassment": 247
+      "harassment": 247,
+      "eve_teasing": 1
     },
     "by_area_top": [
       [
@@ -41,6 +42,10 @@
         31
       ],
       [
+        "Kalaburagi",
+        26
+      ],
+      [
         "Mandya",
         26
       ],
@@ -50,10 +55,6 @@
       ],
       [
         "Belagavi",
-        25
-      ],
-      [
-        "Kalaburagi",
         25
       ],
       [
@@ -89,7 +90,7 @@
       "Gadag": 17,
       "Hassan": 23,
       "Haveri": 10,
-      "Kalaburagi": 25,
+      "Kalaburagi": 26,
       "Kodagu": 6,
       "Kolar": 31,
       "Koppal": 10,
@@ -106,7 +107,7 @@
     }
   },
   "hotspot_count": 72,
-  "alert_count": 55,
+  "alert_count": 30,
   "risk_counts": {
     "High": 30,
     "Medium": 19,
@@ -123,11 +124,11 @@
     "crime_overlay": "District/commissionerate aggregates (OpenCity \u2190 KSP). Not street-level. Never used as hotspot coordinates."
   },
   "inputs": {
-    "dataset": "/Users/anushak/Documents/3rd Semester/Ongoing/Dataset/Karnataka",
-    "reports": "/Users/anushak/Documents/3rd Semester/Ongoing/Module1_Analysis/input/reports.json",
-    "live_reports": "/Users/anushak/Documents/3rd Semester/Ongoing/Module1_Analysis/input/live_reports.json",
-    "osm_districts": "/Users/anushak/Documents/3rd Semester/Ongoing/Dataset/Karnataka/osm_districts.json",
-    "crime_context": "/Users/anushak/Documents/3rd Semester/Ongoing/Dataset/Karnataka/crime_context.json",
+    "dataset": "/Users/anushak/Projects/3rd Semester/Ongoing/Dataset/Karnataka",
+    "reports": "/Users/anushak/Projects/3rd Semester/Ongoing/Module1_Analysis/input/reports.json",
+    "live_reports": "/Users/anushak/Projects/3rd Semester/Ongoing/Module1_Analysis/input/live_reports.json",
+    "osm_districts": "/Users/anushak/Projects/3rd Semester/Ongoing/Dataset/Karnataka/osm_districts.json",
+    "crime_context": "/Users/anushak/Projects/3rd Semester/Ongoing/Dataset/Karnataka/crime_context.json",
     "crime_used_as_coordinates": false
   },
   "osm_workbook": {
@@ -393,10 +394,8 @@
     "crime_used_as_coordinates": false
   },
   "evolution": {
-    "emerging": 3,
-    "recurring": 66,
-    "declining_observed": 3
+    "recurring": 72
   },
-  "temporal_span_days": 70,
+  "temporal_span_days": 180,
   "method": "grid"
 }

@@ -10,9 +10,24 @@ type RegisterBody = {
   password?: unknown;
 };
 
+export async function GET() {
+  return json({
+    ok: true,
+    supabaseConfigured: supabaseConfigured(),
+    localDemo: !supabaseConfigured(),
+    message: supabaseConfigured()
+      ? "Supabase registration is available."
+      : "Supabase is not configured. Use Sign in with a local demo account instead of creating a new account.",
+  });
+}
+
 export async function POST(request: Request) {
   if (!supabaseConfigured()) {
-    return json({ ok: false, error: "Registration is unavailable because authentication is not configured." }, 503);
+    return json({
+      ok: false,
+      error: "Registration needs Supabase. For local use, open Sign in and use username citizen with the local demo password (see README).",
+      localDemo: true,
+    }, 503);
   }
 
   let body: RegisterBody;
@@ -51,7 +66,8 @@ export async function POST(request: Request) {
     if (error.code === "over_email_send_rate_limit") {
       return json({
         ok: false,
-        error: "Supabase's email verification limit has been reached. Please wait before trying again, or contact the site administrator to configure a custom SMTP provider.",
+        error: "Supabase's built-in email quota is exhausted. In the SurakshaSetu project dashboard open Authentication → Providers → Email and turn off “Confirm email”, then try again. For production later, add a custom SMTP provider.",
+        fixUrl: "https://supabase.com/dashboard/project/ukrnxnumjmqcajrsvdlo/auth/providers",
       }, 429);
     }
     if (error.status === 429 || /rate limit|too many requests/i.test(error.message)) {
@@ -60,10 +76,27 @@ export async function POST(request: Request) {
     if (error.code === "email_address_invalid") {
       return json({ ok: false, error: "Supabase could not accept that email address. Use an active email address you can access." }, 400);
     }
+    if (
+      error.code === "user_already_exists" ||
+      /already registered|already been registered|user already exists|email.*exists/i.test(error.message)
+    ) {
+      return json({
+        ok: false,
+        error: "That email is already registered. Open Sign in and use this email, or use a different email to create a new account.",
+        alreadyRegistered: true,
+      }, 409);
+    }
     if (/database error saving new user/i.test(error.message)) {
       return json({ ok: false, error: "That username may already be in use. Choose another username and try again." }, 400);
     }
-    return json({ ok: false, error: "We could not create the account. Check your details and try again." }, 400);
+    // Keep a readable message for the UI; avoid leaking raw provider internals.
+    const hint = error.message?.trim();
+    return json({
+      ok: false,
+      error: hint && hint.length < 180
+        ? hint
+        : "We could not create the account. Check your details and try again.",
+    }, 400);
   }
 
   if (!data.user) {

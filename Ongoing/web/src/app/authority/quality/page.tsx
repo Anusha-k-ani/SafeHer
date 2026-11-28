@@ -49,25 +49,31 @@ export default async function QualityPage() {
       <p className="text-sm text-[#64748B]">
         Sources are labelled. A place with no reports is not treated as safe. District crime totals are not converted into street pins.
       </p>
-      {!summary && <p className="text-sm text-[#B42318]">Analysis summary is not available. Run Module 1 or use Refresh analysis on Overview.</p>}
+      {!summary && (
+        <p className="text-sm text-[#B42318]">
+          Safety summary is not available yet. Use Update safety information on Overview, then return here.
+        </p>
+      )}
       {summary && (
         <dl className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-2xl border border-[#D8E0E8] bg-white p-4">
-            <dt className="text-sm text-[#64748B]">Last successful analysis</dt>
+            <dt className="text-sm text-[#64748B]">Last successful update</dt>
             <dd className="mt-1 font-semibold text-[#17324D]">{refresh?.last_success_at || summary.generated_at || "unknown"}</dd>
-            <p className="mt-1 text-xs text-[#64748B]">Refresh state: {refresh?.state || "unknown"}. A running refresh still shows the previous successful figures.</p>
+            <p className="mt-1 text-xs text-[#64748B]">
+              Update status: {refresh?.state || "unknown"}. While a refresh is running, the previous successful figures stay visible.
+            </p>
             {refresh?.error && <p className="mt-1 text-xs text-[#B42318]">{refresh.error}</p>}
           </div>
           <div className="rounded-2xl border border-[#D8E0E8] bg-white p-4">
-            <dt className="text-sm text-[#64748B]">Demo / operational rows in last run</dt>
-            <dd className="mt-1 font-semibold text-[#17324D]">{summary.stats?.synthetic ?? 0} demo · {summary.stats?.live ?? 0} operational</dd>
+            <dt className="text-sm text-[#64748B]">Sample vs verified reports in last update</dt>
+            <dd className="mt-1 font-semibold text-[#17324D]">{summary.stats?.synthetic ?? 0} sample · {summary.stats?.live ?? 0} verified</dd>
           </div>
           <div className="rounded-2xl border border-[#D8E0E8] bg-white p-4">
-            <dt className="text-sm text-[#64748B]">Hotspot cells</dt>
+            <dt className="text-sm text-[#64748B]">Safety hotspots</dt>
             <dd className="mt-1 font-semibold text-[#17324D]">{summary.hotspot_count ?? "—"}</dd>
           </div>
           <div className="rounded-2xl border border-[#D8E0E8] bg-white p-4">
-            <dt className="text-sm text-[#64748B]">KSP used as street coordinates</dt>
+            <dt className="text-sm text-[#64748B]">District crime totals used as street pins</dt>
             <dd className="mt-1 font-semibold text-[#17324D]">{summary.inputs?.crime_used_as_coordinates ? "yes (error)" : "no"}</dd>
           </div>
         </dl>
@@ -75,7 +81,7 @@ export default async function QualityPage() {
       {coverage && (
         <dl className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-2xl border border-[#D8E0E8] bg-white p-4">
-            <dt className="text-sm text-[#64748B]">Eligible incidents in last run</dt>
+            <dt className="text-sm text-[#64748B]">Reports included in last update</dt>
             <dd className="mt-1 font-semibold text-[#17324D]">{coverage.eligible_incidents ?? "—"}</dd>
           </div>
           <div className="rounded-2xl border border-[#D8E0E8] bg-white p-4">

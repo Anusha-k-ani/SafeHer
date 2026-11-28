@@ -15,7 +15,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await requireUser(request);
-    await enforceRateLimit(`report:${user.id}`, 10, 3600);
+    // Local/expo demo stores allow a higher ceiling so booth rehearsals are not blocked.
+    const reportLimit = process.env.SURAKSHA_STORE || process.env.SURAKSHA_NOTIFY === "mock" ? 80 : 10;
+    await enforceRateLimit(`report:${user.id}`, reportLimit, 3600);
     if (user.role !== "public" && user.role !== "admin") throw new Error("Public login is required to file a report.");
     const body = (await request.json()) as { category?: string; when?: "now" | "past"; occurred_at?: string; description?: string; lat?: number | null; lon?: number | null; client_id?: string };
     if (!body.category) throw new Error("Choose an incident type.");

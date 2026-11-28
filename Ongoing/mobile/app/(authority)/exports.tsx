@@ -30,9 +30,9 @@ export default function ExportsScreen() {
       <ScrollView>
         <Card>
           <Title>Exports</Title>
-          <Muted>Pull operational CSV from the Suraksha web API.</Muted>
-          <Button label="Export incidents CSV" loading={busy} onPress={() => download("incidents")} />
-          <Button label="Export hotspots CSV" variant="secondary" loading={busy} onPress={() => download("hotspots")} />
+          <Muted>Download report and hotspot lists as spreadsheet files.</Muted>
+          <Button label="Export incidents" loading={busy} onPress={() => download("incidents")} />
+          <Button label="Export safety hotspots" variant="secondary" loading={busy} onPress={() => download("hotspots")} />
           {preview ? <Muted>{preview}</Muted> : null}
         </Card>
       </ScrollView>

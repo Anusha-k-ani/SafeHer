@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { label, Pill, toneFor } from "@/components/suraksha/ui";
+import { ReportMessages } from "@/components/suraksha/ReportMessages";
 import { formatLocation } from "@/lib/suraksha/domain";
 
 export default function MyReportsPage() {
@@ -48,6 +49,7 @@ export default function MyReportsPage() {
           <p className="mt-2 text-sm">{item.category}</p>
           <p className="mt-1 text-sm text-[#64748B]">{item.when === "now" ? "Happening now" : "Past incident"} | {item.occurred_at ? new Date(item.occurred_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}</p>
           <p className="mt-1 text-xs text-[#64748B]">{formatLocation(item.location)}</p>
+          <ReportMessages reportId={item.id} />
         </article>
       ))}
       {lights.map((item) => (

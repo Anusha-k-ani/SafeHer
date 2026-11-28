@@ -8,7 +8,7 @@ process.env.SURAKSHA_SKIP_GEOCODE = "1";
 process.env.SURAKSHA_STORE = path.join(mkdtempSync(path.join(tmpdir(), "suraksha-")), "store.json");
 
 async function main() {
-const { authenticate } = await import("../src/lib/suraksha/auth");
+const { authenticateLocal } = await import("../src/lib/suraksha/auth");
 const store = await import("../src/lib/suraksha/store");
 
 const outside = matchDistrict(1, 1, [{ district: "Kolar", latitude: 13.1, longitude: 78.1 }]);
@@ -30,8 +30,8 @@ assert.throws(() => moveSos("resolved", "created"));
 assert.throws(() => moveTask("completed", "notified"));
 assert.throws(() => moveLight("verified_closed", "reported"));
 
-assert.equal(authenticate("citizen", "suraksha-demo")?.role, "public");
-assert.equal(authenticate("patrol", "wrong"), null);
+assert.equal(authenticateLocal("citizen", "suraksha-demo")?.role, "public");
+assert.equal(authenticateLocal("patrol", "wrong"), null);
 
 const citizen = { id: "u-citizen", role: "public" as const };
 const patrol = { id: "u-patrol", role: "patrol" as const };

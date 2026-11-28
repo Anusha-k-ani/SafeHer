@@ -117,8 +117,7 @@ export function CommunityDashboard() {
             Safety insights dashboard
           </h1>
           <p className="mt-2 max-w-2xl text-[#6B7280]">
-            Generated demo data and real user reports are kept separate so you
-            can study each clearly.
+            Sample data and community reports are kept separate so you can review each clearly.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -144,19 +143,19 @@ export function CommunityDashboard() {
             active={mode === "generated"}
             onClick={() => setMode("generated")}
             icon={Database}
-            title="Generated data"
-            subtitle={`${synthetic.length.toLocaleString()} synthetic demo reports`}
+            title="Sample data"
+            subtitle={`${synthetic.length.toLocaleString()} sample reports for exploration`}
             accent="violet"
           />
           <SourceTab
             active={mode === "real"}
             onClick={() => setMode("real")}
             icon={Users}
-            title="Real user data"
+            title="Community reports"
             subtitle={
               live.length > 0
-                ? `${live.length.toLocaleString()} live submissions`
-                : "No live reports yet — submit from Report"
+                ? `${live.length.toLocaleString()} community submissions`
+                : "No community reports yet — submit from Report"
             }
             accent="green"
           />
@@ -165,7 +164,7 @@ export function CommunityDashboard() {
             onClick={() => setMode("compare")}
             icon={Shield}
             title="Compare both"
-            subtitle="Side-by-side generated vs real"
+            subtitle="Sample data beside community reports"
             accent="blue"
           />
         </div>
@@ -184,17 +183,14 @@ export function CommunityDashboard() {
           >
             {mode === "generated" ? (
               <>
-                Viewing <strong>generated / synthetic</strong> demo reports only.
-                These are seeded from OSM area scores for demos and PBL
-                presentation — not real user submissions.
+                Viewing <strong>sample</strong> reports used for exploration. These are not community submissions.
               </>
             ) : (
               <>
-                Viewing <strong>real user</strong> reports only (from the Report
-                form / mobile app via Supabase).
+                Viewing <strong>community</strong> reports only.
                 {live.length === 0
-                  ? " Nothing submitted yet — KPIs will fill as people report."
-                  : ` ${live.length} live report(s) loaded.`}
+                  ? " Nothing submitted yet — figures will appear as people report."
+                  : ` ${live.length} report(s) loaded.`}
               </>
             )}
           </div>
@@ -203,7 +199,7 @@ export function CommunityDashboard() {
             a={active}
             recent={recent}
             emptyReal={mode === "real" && live.length === 0}
-            sourceLabel={mode === "generated" ? "Generated" : "Real"}
+            sourceLabel={mode === "generated" ? "Sample" : "Community"}
           />
         </>
       )}
@@ -319,7 +315,7 @@ function CompareView({
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-[#BFDBFE] bg-[#EBF2FF] px-4 py-3 text-sm text-[#1E3A8A]">
-        Side-by-side view. <strong>Generated</strong> = synthetic demo dataset.{" "}
+        Side-by-side view. <strong>Sample</strong> = exploration dataset.{" "}
         <strong>Real</strong> = live user submissions only. They are never mixed
         in this view.
       </div>
@@ -399,8 +395,8 @@ function AnalyticsBody({
           Waiting for real reports
         </h2>
         <p className="mx-auto mt-2 max-w-md text-[#6B7280]">
-          This tab only shows live Supabase submissions. Switch to{" "}
-          <strong>Generated data</strong> to explore the demo dataset, or submit
+          This tab only shows community submissions. Switch to{" "}
+          <strong>Sample data</strong> to explore example reports, or submit
           a report to start filling real analytics.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">

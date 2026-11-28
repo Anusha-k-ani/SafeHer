@@ -1,58 +1,71 @@
 import { useCallback, useMemo, useState } from "react";
-import { View } from "react-native";
-import { WebView } from "react-native-webview";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import * as Location from "expo-location";
-import { ErrorText, LoadingBlock } from "@/components/ui";
+import { ErrorText, LoadingBlock, Muted } from "@/components/ui";
+import { LeafletMapFrame } from "@/components/LeafletMapFrame";
 import { ApiError } from "@/lib/api";
 import { coordsOf } from "@/lib/coords";
-import { fetchLights, fetchReports, fetchSos } from "@/lib/suraksha";
+import { fetchLights, fetchReports, fetchSos, getCurrentPosition } from "@/lib/suraksha";
 import { buildSurakshaMapHtml, type MapPin } from "@/lib/surakshaMapHtml";
+import { colors, radii } from "@/constants/theme";
 
-export function SurakshaMap() {
+type Props = {
+  title?: string;
+  /** When false, skip SOS fetch (citizen map). Lights/reports still load. */
+  includeOps?: boolean;
+};
+
+export function SurakshaMap({ title = "Safety map", includeOps = true }: Props) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [pinCount, setPinCount] = useState(0);
 
   const load = useCallback(async () => {
     setError("");
     setLoading(true);
     try {
-      const [{ status }, reports, sos, lights] = await Promise.all([
-        Location.requestForegroundPermissionsAsync(),
-        fetchReports(),
-        fetchSos(),
-        fetchLights(),
-      ]);
-      let myLoc: { lat: number; lon: number } | null = null;
-      if (status === "granted") {
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        myLoc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-      }
+      const emptyReports = { reports: [] as Awaited<ReturnType<typeof fetchReports>>["reports"] };
+      const emptySos = { alerts: [] as Awaited<ReturnType<typeof fetchSos>>["alerts"] };
+      const emptyLights = { lights: [] as Awaited<ReturnType<typeof fetchLights>>["lights"] };
+      const reportsP = fetchReports().catch(() => emptyReports);
+      const sosP = includeOps ? fetchSos().catch(() => emptySos) : Promise.resolve(emptySos);
+      const lightsP = fetchLights().catch(() => emptyLights);
+      const locP = getCurrentPosition();
+
+      const [reports, sos, lights, myLoc] = await Promise.all([reportsP, sosP, lightsP, locP]);
 
       const pins: MapPin[] = [];
       for (const r of reports.reports) {
         const c = coordsOf(r as any);
         if (!c) continue;
-        pins.push({ id: r.id, lat: c.lat, lon: c.lon, color: "#C2410C", label: `Report · ${r.category} · ${r.status}` });
+        pins.push({
+          id: r.id,
+          lat: c.lat,
+          lon: c.lon,
+          color: r.status === "flagged" ? "#B45309" : r.status === "verified" ? "#0F766E" : "#0369A1",
+          label: `Report · ${r.category} · ${r.status}`,
+        });
       }
       for (const a of sos.alerts) {
         const c = coordsOf(a as any);
         if (!c) continue;
-        pins.push({ id: a.id, lat: c.lat, lon: c.lon, color: "#E02424", label: `SOS · ${a.status}` });
+        pins.push({ id: a.id, lat: c.lat, lon: c.lon, color: "#E02424", label: `Emergency report · ${a.status}` });
       }
       for (const l of lights.lights) {
         const c = coordsOf(l as any);
         if (!c) continue;
-        pins.push({ id: l.id, lat: c.lat, lon: c.lon, color: "#CA8A04", label: `Light · ${l.fault} · ${l.status}` });
+        pins.push({ id: l.id, lat: c.lat, lon: c.lon, color: "#CA8A04", label: `Streetlight · ${l.fault} · ${l.status}` });
       }
-      setHtml(buildSurakshaMapHtml({ pins, myLoc }));
+
+      setPinCount(pins.length);
+      setHtml(buildSurakshaMapHtml({ pins, myLoc, title }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Map failed to load");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [includeOps, title]);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,16 +73,54 @@ export function SurakshaMap() {
     }, [load]),
   );
 
-  const source = useMemo(() => ({ html }), [html]);
+  const frame = useMemo(() => <LeafletMapFrame html={html} />, [html]);
 
-  if (loading) return <LoadingBlock />;
+  if (loading) return <LoadingBlock label="Loading map…" />;
   if (error) {
     return (
-      <View style={{ padding: 16 }}>
+      <View style={styles.fallback}>
         <ErrorText>{error}</ErrorText>
+        <Pressable onPress={() => void load()} style={styles.retry}>
+          <Text style={styles.retryText}>Retry</Text>
+        </Pressable>
       </View>
     );
   }
 
-  return <WebView originWhitelist={["*"]} source={source} style={{ flex: 1 }} />;
+  return (
+    <View style={styles.root}>
+      <View style={styles.mapWrap}>{frame}</View>
+      <View style={styles.legend}>
+        <Muted>
+          {pinCount} locations shown · Your location is optional
+        </Muted>
+      </View>
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  mapWrap: { flex: 1, minHeight: 320 },
+  legend: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  fallback: {
+    flex: 1,
+    padding: 20,
+    justifyContent: "center",
+    gap: 12,
+  },
+  retry: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.brand,
+    borderRadius: radii.full,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  retryText: { color: "#fff", fontWeight: "700" },
+});

@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { AlertTriangle, ClipboardList, Lightbulb, Siren, Users } from "lucide-react";
 import { label, Pill, toneFor } from "./ui";
 import { formatLocation, nextLightStatuses, sosPublicLabel, type LightStatus } from "@/lib/suraksha/domain";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { MetricCard } from "@/components/suraksha/design/MetricCard";
+import { EmptyState } from "@/components/suraksha/design/EmptyState";
 
 type Role = "supervisor" | "reviewer" | "admin" | "patrol" | "municipal";
 
@@ -52,10 +55,27 @@ type RefreshInfo = {
   error?: string | null;
 };
 
+type PriorityReport = {
+  id: string;
+  category: string;
+  status: string;
+  occurred_at: string;
+  location: { district: string | null; note: string; street_name?: string | null; locality?: string | null; display_name?: string | null };
+};
+type PrioritySos = {
+  id: string;
+  status: string;
+  created_at?: string;
+  user_message: string;
+  location: { district: string | null; note: string; street_name?: string | null; locality?: string | null; display_name?: string | null };
+};
+
 export function Overview() {
   const [data, setData] = useState<Record<string, number | boolean> | null>(null);
   const [analysis, setAnalysis] = useState<{ stats?: { synthetic?: number; live?: number }; hotspot_count?: number; generated_at?: string; honesty?: { reports?: string } } | null>(null);
   const [refresh, setRefresh] = useState<RefreshInfo>({});
+  const [waitingReports, setWaitingReports] = useState<PriorityReport[]>([]);
+  const [openSos, setOpenSos] = useState<PrioritySos[]>([]);
   const [error, setError] = useState("");
   const busy = refresh.state === "requested" || refresh.state === "running";
   async function loadAnalysis() {
@@ -69,9 +89,31 @@ export function Overview() {
       setRefresh(pack.refresh || {});
     }
   }
+  async function loadPriority() {
+    const [inbox, reportsPack, sosPack] = await Promise.all([
+      api("/api/suraksha/inbox"),
+      api("/api/suraksha/reports"),
+      api("/api/suraksha/sos"),
+    ]);
+    setData(inbox.overview);
+    const reports = (reportsPack.reports || []) as PriorityReport[];
+    const alerts = (sosPack.alerts || []) as PrioritySos[];
+    setWaitingReports(
+      reports
+        .filter((r) => r.status === "submitted" || r.status === "under_review")
+        .sort((a, b) => (b.occurred_at || "").localeCompare(a.occurred_at || ""))
+        .slice(0, 5),
+    );
+    setOpenSos(
+      alerts
+        .filter((s) => !["resolved", "cancelled"].includes(s.status))
+        .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
+        .slice(0, 5),
+    );
+  }
   useEffect(() => {
-    api("/api/suraksha/inbox").then((d) => setData(d.overview)).catch((e) => setError(e.message));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetches analysis asynchronously and updates when the request settles.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads overview counts and priority queues asynchronously.
+    loadPriority().catch((e) => setError(e.message));
     loadAnalysis().catch(() => setAnalysis(null));
   }, []);
   useEffect(() => {
@@ -79,45 +121,125 @@ export function Overview() {
     const id = window.setInterval(() => loadAnalysis().catch(() => undefined), 2000);
     return () => window.clearInterval(id);
   }, [busy]);
-  if (error) return <p className="p-4 text-sm text-[#B42318]">{error}</p>;
-  if (!data) return <p className="p-4 text-sm text-[#64748B]">Loading operational counts…</p>;
-  const cards = [
-    ["Active SOS", data.active_sos, "/authority/alerts"],
-    ["Unacknowledged SOS", data.unacknowledged_sos, "/authority/alerts"],
-    ["Reports waiting", data.reports_waiting, "/authority/incidents"],
-    ["Units available", data.units_available, "/authority/patrol"],
-    ["Units assigned", data.units_assigned, "/authority/patrol"],
-    ["Open streetlights", data.open_lights, "/authority/lights"],
-    ["Waiting for municipality", data.lights_waiting_civic, "/municipal"],
-  ] as const;
+  if (error) return <p className="p-4 text-sm text-red-600">{error}</p>;
+  if (!data) return <p className="p-4 text-sm text-[var(--muted)]">Loading today’s overview…</p>;
   const live = analysis?.stats?.live ?? 0;
   const demo = analysis?.stats?.synthetic ?? 0;
   const lastOk = refresh.last_success_at || analysis?.generated_at;
+  const urgentCount = Number(data.unacknowledged_sos ?? 0) + Number(data.reports_waiting ?? 0);
   return (
-    <div className="space-y-4 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">Overview</h1>
-      <p className="text-sm text-[#64748B]">Operational counts come from reports saved in this app. Hotspot cells come from Module 1. Dispatch and repair notices are simulated. This app does not replace 112 or professional police judgement.</p>
-      <p className="rounded-xl border border-[#D8E0E8] bg-white px-3 py-2 text-sm text-[#64748B]">
-        Analysis mix: <strong className="text-[#17324D]">{demo}</strong> labelled demo rows, <strong className="text-[#17324D]">{live}</strong> operational verified rows, <strong className="text-[#17324D]">{analysis?.hotspot_count ?? "—"}</strong> hotspot cells.
-        <span className="ml-3">Refresh: <strong className="text-[#17324D]">{refresh.state || "idle"}</strong></span>
-        {lastOk && <span className="ml-3">Last successful run: {lastOk}</span>}
-        {busy && <span className="ml-3">Figures below are from the last successful run, not this in-progress refresh.</span>}
-        {refresh.state === "failed" && refresh.error && <span className="ml-3 text-[#B42318]">{refresh.error}</span>}
-        <button
-          className="ml-3 text-[#0F766E] disabled:opacity-50"
-          disabled={busy}
-          onClick={() => api("/api/suraksha/analysis/refresh", "POST").then((d) => setRefresh(d.refresh || {})).then(() => loadAnalysis()).catch((e) => setError(e.message))}
-        >
-          {busy ? "Refresh running" : "Refresh analysis"}
-        </button>
+    <div className="space-y-5 p-4 sm:p-6">
+      <p className="text-sm text-[var(--muted)]">
+        Figures come from reports and emergency alerts recorded in SurakshaSetu. This app does not replace calling 112.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map(([title, value, href]) => (
-          <Link key={title} href={href} className="rounded-2xl border border-[#D8E0E8] bg-white p-4">
-            <p className="text-sm text-[#64748B]">{title}</p>
-            <p className="mt-1 text-3xl font-bold text-[#17324D]">{String(value ?? 0)}</p>
-          </Link>
-        ))}
+
+      <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-sm">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[var(--navy)]">Needs attention</h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {urgentCount > 0
+                ? `${urgentCount} item${urgentCount === 1 ? "" : "s"} waiting for an officer action.`
+                : "Nothing urgent is waiting right now. Check the map and Risk Alerts for ongoing awareness."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/authority/alerts?view=sos" className="rounded-xl bg-rose-700 px-3 py-2 text-xs font-semibold text-white">
+              Open emergencies
+            </Link>
+            <Link href="/authority/incidents" className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-xs font-semibold text-[var(--navy)]">
+              Review reports
+            </Link>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <div className="rounded-xl border border-white bg-white/90 p-3">
+            <h3 className="text-sm font-semibold text-[var(--navy)]">Active emergency reports</h3>
+            {openSos.length === 0 ? (
+              <p className="mt-2 text-sm text-[var(--muted)]">No open emergency reports.</p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {openSos.map((alert) => (
+                  <li key={alert.id}>
+                    <Link href="/authority/alerts?view=sos" className="block rounded-lg border border-[var(--border)] px-3 py-2 hover:border-rose-300">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-sm text-[var(--navy)]">{alert.id}</strong>
+                        <Pill tone={toneFor(alert.status)}>{sosPublicLabel(alert.status as never)}</Pill>
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{formatLocation(alert.location)}</p>
+                      {alert.created_at ? <p className="mt-1 text-xs text-[var(--muted)]">{new Date(alert.created_at).toLocaleString("en-IN")}</p> : null}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="rounded-xl border border-white bg-white/90 p-3">
+            <h3 className="text-sm font-semibold text-[var(--navy)]">Reports waiting for review</h3>
+            {waitingReports.length === 0 ? (
+              <p className="mt-2 text-sm text-[var(--muted)]">No reports are waiting for review.</p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {waitingReports.map((report) => (
+                  <li key={report.id}>
+                    <Link href="/authority/incidents" className="block rounded-lg border border-[var(--border)] px-3 py-2 hover:border-indigo-300">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-sm text-[var(--navy)]">{report.id}</strong>
+                        <Pill tone={toneFor(report.status)}>{label(report.status)}</Pill>
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{report.category}</p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{formatLocation(report.location)}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="rounded-2xl border border-[var(--border)] bg-white px-4 py-3 text-sm text-[var(--muted)] shadow-sm">
+        Safety data: <strong className="text-[var(--navy)]">{live}</strong> verified reports,{" "}
+        <strong className="text-[var(--navy)]">{demo}</strong> labelled sample records,{" "}
+        <strong className="text-[var(--navy)]">{analysis?.hotspot_count ?? "—"}</strong> safety hotspots.
+        <span className="ml-3">Update status: <strong className="text-[var(--navy)]">{refresh.state || "ready"}</strong></span>
+        {lastOk ? <span className="ml-3">Last updated: {lastOk}</span> : null}
+        {busy ? <span className="ml-3">Showing the last successful update while new information is prepared.</span> : null}
+        {refresh.state === "failed" && refresh.error ? <span className="ml-3 text-red-600">Update failed. Try again shortly.</span> : null}
+        <button
+          type="button"
+          className="ml-3 font-semibold text-teal-700 disabled:opacity-50"
+          disabled={busy}
+          onClick={() =>
+            api("/api/suraksha/analysis/refresh", "POST")
+              .then((d) => setRefresh(d.refresh || {}))
+              .then(() => loadAnalysis())
+              .catch((e) => setError(e.message))
+          }
+        >
+          {busy ? "Updating…" : "Update safety information"}
+        </button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Active emergency reports" value={Number(data.active_sos ?? 0)} href="/authority/alerts?view=sos" icon={Siren} tone="critical" />
+        <MetricCard label="Unacknowledged emergencies" value={Number(data.unacknowledged_sos ?? 0)} href="/authority/alerts?view=sos" icon={AlertTriangle} tone="warning" />
+        <MetricCard label="Reports awaiting review" value={Number(data.reports_waiting ?? 0)} href="/authority/incidents" icon={ClipboardList} tone="indigo" />
+        <MetricCard label="Current safety hotspots" value={analysis?.hotspot_count ?? "—"} href="/authority/map" icon={AlertTriangle} tone="indigo" />
+        <MetricCard label="Patrol units available" value={Number(data.units_available ?? 0)} href="/authority/patrol" icon={Users} />
+        <MetricCard label="Patrol units assigned" value={Number(data.units_assigned ?? 0)} href="/authority/patrol" icon={Users} />
+        <MetricCard label="Open streetlight reports" value={Number(data.open_lights ?? 0)} href="/authority/lights" icon={Lightbulb} tone="warning" />
+        <MetricCard label="Waiting for municipality" value={Number(data.lights_waiting_civic ?? 0)} href="/municipal" icon={Lightbulb} />
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/authority/map" className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
+          Open Safety Map
+        </Link>
+        <Link href="/authority/alerts?view=risk" className="rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--background)]">
+          View Risk Alerts
+        </Link>
+        <Link href="/authority/intelligence" className="rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--background)]">
+          View analytics
+        </Link>
       </div>
     </div>
   );
@@ -136,105 +258,91 @@ export function AlertsBoard({ role }: { role: Role }) {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads alerts and units asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   const visible = alerts.filter((alert) => !statusFilter || sosPublicLabel(alert.status as never) === statusFilter);
+  function confirmAction(message: string, run: () => void) {
+    if (window.confirm(message)) run();
+  }
   return (
-    <div className="space-y-3 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">SOS Alerts</h1>
-      <p className="text-sm text-[#64748B]">In-app alerts only. Assigning a unit records a demonstration task. This does not radio a patrol vehicle or contact 112.</p>
-      <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+    <div className="space-y-3 p-4 sm:p-6">
+      <h2 className="text-lg font-bold text-[var(--navy)]">Emergency reports</h2>
+      <p className="text-sm text-[var(--muted)]">
+        These are in-app emergency reports from citizens. Assigning a unit records the task here — it does not radio a patrol vehicle or call 112.
+      </p>
+      <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
         <option value="">All statuses</option>
         <option>New</option>
         <option>Acknowledged</option>
         <option>Resolved</option>
         <option>Cancelled</option>
       </select>
-      {error && <p className="text-sm text-[#B42318]">{error}</p>}
-      {visible.map((alert) => (
-        <article key={alert.id} className="rounded-xl border border-[#D8E0E8] bg-white p-4">
-          <div className="flex items-center justify-between"><strong>{alert.id}</strong><Pill tone={toneFor(alert.status)}>{sosPublicLabel(alert.status as never)}</Pill></div>
-          <p className="mt-2 text-sm">{alert.user_message}</p>
-          <p className="mt-1 text-xs text-[#64748B]">{formatLocation(alert.location)}</p>
-          {alert.location.latitude != null && alert.location.longitude != null && (
-            <a className="mt-1 inline-block text-xs font-semibold text-[#0F766E]" href={`https://www.openstreetmap.org/?mlat=${alert.location.latitude}&mlon=${alert.location.longitude}#map=16/${alert.location.latitude}/${alert.location.longitude}`}>View on map</a>
-          )}
-          {alert.created_at && <p className="mt-1 text-xs text-[#64748B]">{new Date(alert.created_at).toLocaleString("en-IN")}</p>}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(role === "supervisor" || role === "reviewer" || role === "admin") && (
-              <>
-                <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/sos", "PATCH", { id: alert.id, status: "acknowledged" }).then(load).catch((e) => setError(e.message))}>Acknowledge</button>
-                <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/sos", "PATCH", { id: alert.id, status: "resolved" }).then(load).catch((e) => setError(e.message))}>Resolve</button>
-              </>
+      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {visible.map((alert) => {
+        const isNew = ["created", "notification_attempted", "notification_failed", "location_unavailable"].includes(alert.status);
+        return (
+          <article
+            key={alert.id}
+            className={`rounded-2xl border bg-white p-4 shadow-sm ${isNew ? "border-rose-300 ring-1 ring-rose-100" : "border-[var(--border)]"}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <strong>{alert.id}</strong>
+              <Pill tone={toneFor(alert.status)}>{sosPublicLabel(alert.status as never)}</Pill>
+            </div>
+            <p className="mt-2 text-sm">{alert.user_message}</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Location: {formatLocation(alert.location)}</p>
+            {alert.location.latitude != null && alert.location.longitude != null && (
+              <a className="mt-1 inline-block text-xs font-semibold text-teal-700" href={`https://www.openstreetmap.org/?mlat=${alert.location.latitude}&mlon=${alert.location.longitude}#map=16/${alert.location.latitude}/${alert.location.longitude}`}>View location</a>
             )}
-            {(role === "supervisor" || role === "admin") && units.map((unit) => (
-              <button key={unit.id} className="rounded-lg bg-[#17324D] px-3 py-2 text-xs font-semibold text-white" onClick={() => api("/api/suraksha/sos", "PATCH", { id: alert.id, action: "assign", unit_id: unit.id }).then(load).catch((e) => setError(e.message))}>
-                Assign {unit.name} ({unit.availability})
-              </button>
-            ))}
-          </div>
-        </article>
-      ))}
-      {visible.length === 0 && <p className="text-sm text-[#64748B]">No alerts match this filter.</p>}
+            {alert.created_at ? <p className="mt-1 text-xs text-[var(--muted)]">Submitted: {new Date(alert.created_at).toLocaleString("en-IN")}</p> : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(role === "supervisor" || role === "reviewer" || role === "admin") && (
+                <>
+                  <button
+                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold"
+                    title="Marks that an officer has seen this emergency report"
+                    onClick={() =>
+                      confirmAction("Acknowledge this emergency report? This records that an officer has seen it. It does not dispatch police.", () =>
+                        api("/api/suraksha/sos", "PATCH", { id: alert.id, status: "acknowledged" }).then(load).catch((e) => setError(e.message)),
+                      )
+                    }
+                  >
+                    Acknowledge
+                  </button>
+                  <button
+                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold"
+                    title="Marks the in-app emergency report as resolved"
+                    onClick={() =>
+                      confirmAction("Mark this emergency report as resolved? This only updates the in-app record.", () =>
+                        api("/api/suraksha/sos", "PATCH", { id: alert.id, status: "resolved" }).then(load).catch((e) => setError(e.message)),
+                      )
+                    }
+                  >
+                    Resolve
+                  </button>
+                </>
+              )}
+              {(role === "supervisor" || role === "admin") && units.map((unit) => (
+                <button
+                  key={unit.id}
+                  className="rounded-lg bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white"
+                  title="Creates an in-app assignment for this unit"
+                  onClick={() =>
+                    confirmAction(`Assign ${unit.name}? This creates an in-app task only. It does not radio the unit or call 112.`, () =>
+                      api("/api/suraksha/sos", "PATCH", { id: alert.id, action: "assign", unit_id: unit.id }).then(load).catch((e) => setError(e.message)),
+                    )
+                  }
+                >
+                  Assign {unit.name} ({unit.availability})
+                </button>
+              ))}
+            </div>
+          </article>
+        );
+      })}
+      {visible.length === 0 ? <EmptyState title="No emergency reports match this filter" body="That does not mean the area is safe. Call 112 for real emergencies." /> : null}
     </div>
   );
 }
 
-export function IncidentsBoard({ role }: { role: Role }) {
-  const [reports, setReports] = useState<{ id: string; category: string; status: string; when: string; occurred_at: string; location: { district: string | null; note: string; street_name?: string | null; locality?: string | null; display_name?: string | null } }[]>([]);
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  async function load() { setReports((await api("/api/suraksha/reports")).reports); }
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads reports asynchronously.
-  useEffect(() => { load().catch((e) => setError(e.message)); }, []);
-  const canReview = role === "supervisor" || role === "reviewer" || role === "admin";
-  const visible = reports.filter((report) => {
-    const hay = `${report.id} ${report.category} ${formatLocation(report.location)}`.toLowerCase();
-    if (query && !hay.includes(query.toLowerCase())) return false;
-    if (status && report.status !== status) return false;
-    return true;
-  });
-  return (
-    <div className="space-y-3 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">Incident Management</h1>
-      <div className="flex flex-wrap gap-2">
-        <input className="rounded-lg border px-3 py-2 text-sm" placeholder="Search street, locality, district, id" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          <option value="submitted">submitted</option>
-          <option value="under_review">under_review</option>
-          <option value="verified">verified</option>
-          <option value="flagged">flagged</option>
-        </select>
-      </div>
-      {error && <p className="text-sm text-[#B42318]">{error}</p>}
-      {visible.map((report) => (
-        <article key={report.id} className="rounded-xl border border-[#D8E0E8] bg-white p-4">
-          <div className="flex items-center justify-between"><strong>{report.id}</strong><Pill tone={toneFor(report.status)}>{label(report.status)}</Pill></div>
-          <p className="mt-2 text-sm">{report.category} | {report.when === "now" ? "Happening now" : "Past incident"} | {report.occurred_at ? new Date(report.occurred_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}</p>
-          <p className="mt-1 text-xs text-[#64748B]">{formatLocation(report.location)}</p>
-          {canReview && (
-            <div className="mt-3 flex gap-2">
-              <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/reports", "PATCH", { id: report.id, status: "under_review" }).then(load).catch((e) => setError(e.message))}>Mark under review</button>
-              <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/reports", "PATCH", { id: report.id, status: "verified" }).then(load).catch((e) => setError(e.message))}>Verify</button>
-              <button
-                className="rounded-lg border px-3 py-2 text-xs font-semibold"
-                onClick={() => {
-                  const reason = window.prompt("Reason to flag this report");
-                  if (!reason || reason.trim().length < 3) {
-                    setError("A reason of at least 3 characters is required to flag a report.");
-                    return;
-                  }
-                  api("/api/suraksha/reports", "PATCH", { id: report.id, status: "flagged", reason }).then(load).catch((e) => setError(e.message));
-                }}
-              >
-                Flag
-              </button>
-            </div>
-          )}
-        </article>
-      ))}
-    </div>
-  );
-}
+export { IncidentManagement as IncidentsBoard } from "@/components/suraksha/IncidentManagement";
 
 type Hotspot = {
   hotspot_id: string;
@@ -284,73 +392,80 @@ export function HotspotBoard() {
     return true;
   });
   return (
-    <div className="grid gap-4 p-4 lg:grid-cols-[1fr_320px]">
+    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
       <div>
-        <h1 className="text-2xl font-bold text-[#17324D]">Street-wise hotspot map</h1>
-        <p className="mt-1 text-sm text-[#64748B]">About 1 km grid cells from Module 1. Verified operational reports are included after analysis refresh. Unverified reports are not clustered. A location with no reports is not labelled safe.</p>
+        <p className="text-sm text-[var(--muted)]">
+          Areas built from verified reports. For the interactive map, open{" "}
+          <Link href="/authority/map" className="font-semibold text-indigo-600 hover:underline">Safety Map</Link>.
+          Unverified reports are not included. An area with no reports is not marked safe.
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={district} onChange={(e) => setDistrict(e.target.value)}>
+          <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={district} onChange={(e) => setDistrict(e.target.value)}>
             <option value="">All districts</option>
             {districts.map((d) => <option key={d}>{d}</option>)}
           </select>
-          <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={risk} onChange={(e) => setRisk(e.target.value)}>
-            <option value="">Incident concern</option>
+          <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={risk} onChange={(e) => setRisk(e.target.value)}>
+            <option value="">Concern level</option>
             <option>High</option><option>Medium</option><option>Low</option>
           </select>
-          <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={evolution} onChange={(e) => setEvolution(e.target.value)}>
-            <option value="">All evolution</option>
-            <option value="emerging">emerging</option>
-            <option value="persistent">persistent</option>
-            <option value="recurring">recurring</option>
-            <option value="declining_observed">declining observed</option>
-            <option value="observed">observed</option>
+          <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={evolution} onChange={(e) => setEvolution(e.target.value)}>
+            <option value="">All change patterns</option>
+            <option value="emerging">Emerging</option>
+            <option value="persistent">Persistent</option>
+            <option value="recurring">Recurring</option>
+            <option value="declining_observed">Declining observed</option>
+            <option value="observed">Observed</option>
           </select>
-          <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={evidence} onChange={(e) => setEvidence(e.target.value)}>
-            <option value="">All evidence</option>
-            <option value="synthetic">synthetic</option>
-            <option value="operational">operational</option>
-            <option value="mixed">mixed</option>
+          <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={evidence} onChange={(e) => setEvidence(e.target.value)}>
+            <option value="">All sources</option>
+            <option value="synthetic">Sample data</option>
+            <option value="operational">Verified reports</option>
+            <option value="mixed">Mixed sources</option>
           </select>
-          <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={tod} onChange={(e) => setTod(e.target.value)}>
+          <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={tod} onChange={(e) => setTod(e.target.value)}>
             <option value="">Any time of day</option>
-            <option value="morning">morning</option>
-            <option value="afternoon">afternoon</option>
-            <option value="evening">evening</option>
-            <option value="night">night</option>
+            <option value="morning">Morning</option>
+            <option value="afternoon">Afternoon</option>
+            <option value="evening">Evening</option>
+            <option value="night">Night</option>
           </select>
-          <input type="date" className="rounded-lg border bg-white px-2 py-2 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <input type="date" className="rounded-lg border bg-white px-2 py-2 text-sm" value={to} onChange={(e) => setTo(e.target.value)} />
-          <button type="button" className="rounded-lg border border-[#D8E0E8] bg-white px-3 py-2 text-sm" onClick={() => { setDistrict(""); setRisk(""); setEvolution(""); setEvidence(""); setTod(""); setFrom(""); setTo(""); setSelected(null); }}>Reset filters</button>
+          <input type="date" className="rounded-xl border border-[var(--border)] bg-white px-2 py-2 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <input type="date" className="rounded-xl border border-[var(--border)] bg-white px-2 py-2 text-sm" value={to} onChange={(e) => setTo(e.target.value)} />
+          <button type="button" className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-semibold" onClick={() => { setDistrict(""); setRisk(""); setEvolution(""); setEvidence(""); setTod(""); setFrom(""); setTo(""); setSelected(null); }}>Reset filters</button>
         </div>
-        {filtered.length === 0 && <p className="mt-3 text-sm text-[#64748B]">No hotspot cells match these filters. That is not a claim those places are safe.</p>}
-        <iframe title="Karnataka hotspot map" src="/data/analysis/maps/hotspots.html" className="mt-3 h-[480px] w-full rounded-xl border border-[#D8E0E8] bg-white" />
+        {filtered.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState title="No safety hotspots match these filters" body="That does not mean those places are safe." />
+          </div>
+        ) : null}
+        <iframe title="Published safety hotspot map" src="/data/analysis/maps/hotspots.html" className="mt-3 h-[480px] w-full rounded-2xl border border-[var(--border)] bg-white" />
         <ul className="mt-3 max-h-64 space-y-2 overflow-auto">
           {filtered.map((row) => (
             <li key={row.hotspot_id}>
-              <button className="w-full rounded-lg border border-[#D8E0E8] bg-white px-3 py-2 text-left text-sm" onClick={() => setSelected(row)}>
+              <button className="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-left text-sm hover:border-indigo-300" onClick={() => setSelected(row)}>
                 {row.district || row.area}  |  {row.risk_level}  |  {row.report_count} reports
               </button>
             </li>
           ))}
         </ul>
       </div>
-      <aside className="rounded-2xl border border-[#D8E0E8] bg-white p-4 text-sm">
-        {!selected && <p className="text-[#64748B]">Select a cell. The count is reported activity in that grid, not a forecast and not a statement that other streets are safe.</p>}
+      <aside className="rounded-2xl border border-[var(--border)] bg-white p-4 text-sm shadow-sm">
+        {!selected ? <p className="text-[var(--muted)]">Select an area to see details. Counts show reported activity there — not a forecast, and not a claim that other streets are safe.</p> : null}
         {selected && (
           <div className="space-y-2">
-            <h2 className="text-lg font-bold text-[#17324D]">{selected.hotspot_id}</h2>
-            <Pill tone={selected.risk_level === "High" ? "red" : selected.risk_level === "Medium" ? "amber" : "blue"}>{selected.risk_level}</Pill>
-            <p>{selected.explanation || `${selected.report_count} reports.`}</p>
-            <p>Evolution: {selected.evolution_class || "—"} — {selected.evolution_explanation || "No window label."}</p>
-            <p>Incident concern: {selected.incident_concern || selected.risk_level}. Environmental concern: {selected.environmental_concern || "not attached"}. Patrol priority is not computed.</p>
-            <p>Evidence: {selected.evidence_category || "unlabelled"}. District match: {selected.district_match || "not stated"}.</p>
-            <p>{selected.report_count} reports, {selected.harassment_count} tagged harassment. Peak time: {selected.peak_time_of_day}.</p>
-            <p>Times: {Object.entries(selected.time_of_day || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "Data unavailable"}</p>
-            <p>Types: {Object.entries(selected.incident_types || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "Data unavailable"}</p>
-            <p>Nearest street: {selected.nearest_street?.street_name || "Not verified"} {selected.nearest_street?.street_id ? `(${selected.nearest_street.street_id})` : ""}</p>
-            <p>Lighting tag: {selected.nearest_street?.lit || "Data unavailable"}</p>
-            <p>CCTV factor: {selected.nearest_street?.factor_cctv ?? "Data unavailable"}. A missing camera record is not proof that no camera exists.</p>
-            <p className="text-xs text-[#64748B]">{selected.source_note}</p>
+            <h2 className="text-lg font-bold text-[var(--navy)]">{selected.district || selected.area || selected.hotspot_id}</h2>
+            <Pill tone={selected.risk_level === "High" ? "red" : selected.risk_level === "Medium" ? "amber" : "blue"}>{selected.risk_level} concern</Pill>
+            <p>{selected.explanation || `${selected.report_count} verified reports in this area.`}</p>
+            <p>Change pattern: {label(selected.evolution_class || "observed")} — {selected.evolution_explanation || "No recent change label."}</p>
+            <p>Report concern: {selected.incident_concern || selected.risk_level}. Street environment concern: {selected.environmental_concern || "Not attached"}.</p>
+            <p>Source: {selected.evidence_category === "synthetic" ? "Sample data" : selected.evidence_category === "operational" ? "Verified reports" : selected.evidence_category === "mixed" ? "Mixed sources" : "Not labelled"}.</p>
+            <p>{selected.report_count} reports, {selected.harassment_count} tagged harassment. Peak time: {selected.peak_time_of_day || "Not available"}.</p>
+            <p>Times of day: {Object.entries(selected.time_of_day || {}).map(([k, v]) => `${label(k)} ${v}`).join(", ") || "Not available"}</p>
+            <p>Incident types: {Object.entries(selected.incident_types || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "Not available"}</p>
+            <p>Nearest street: {selected.nearest_street?.street_name || "Not verified"}</p>
+            <p>Lighting note: {selected.nearest_street?.lit || "Not available"}</p>
+            <p className="text-xs text-[var(--muted)]">A missing streetlight or camera record is not proof that none exist nearby.</p>
+            {selected.source_note ? <p className="text-xs text-[var(--muted)]">{selected.source_note}</p> : null}
           </div>
         )}
       </aside>
@@ -372,8 +487,8 @@ export function PatrolCommand({ role }: { role: Role }) {
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   return (
     <div className="space-y-3 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">Patrol command</h1>
-      <p className="text-sm text-[#64748B]">The demo unit has no live GPS. Its location status stays unavailable.</p>
+      <h1 className="text-2xl font-bold text-[#17324D]">Patrol management</h1>
+      <p className="text-sm text-[#64748B]">Assign tasks to available units. Live vehicle GPS is not available in this workspace.</p>
       {error && <p className="text-sm text-[#B42318]">{error}</p>}
       {units.map((unit) => (
         <article key={unit.id} className="rounded-xl border bg-white p-4 text-sm">
@@ -416,7 +531,7 @@ export function PatrolMobile() {
   return (
     <div className="mx-auto max-w-lg space-y-3 p-4">
       <h1 className="text-2xl font-bold text-[#17324D]">My tasks</h1>
-      <p className="text-sm text-[#64748B]">Update status only when the vehicle is stopped. These tasks are demonstration records.</p>
+      <p className="text-sm text-[#64748B]">Update task status when it is safe to do so. These records stay inside SurakshaSetu.</p>
       {error && <p className="text-sm text-[#B42318]">{error}</p>}
       {tasks.map((task) => (
         <article key={task.id} className="rounded-2xl border bg-white p-4">
@@ -469,8 +584,8 @@ export function LightsBoard({ role }: { role: Role }) {
   const civic = role === "municipal" || role === "admin";
   return (
     <div className="space-y-3 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">{role === "municipal" ? "Municipal repairs" : "Streetlight complaints"}</h1>
-      <p className="text-sm text-[#64748B]">{role === "municipal" ? "One tap marks the repair done and places it in the authority inbox. No live police unit is contacted." : "Each button is the next status this account can set. No work order is filed with a real municipality."}</p>
+      <h1 className="text-2xl font-bold text-[#17324D]">{role === "municipal" ? "Municipal repairs" : "Streetlight reports"}</h1>
+      <p className="text-sm text-[#64748B]">{role === "municipal" ? "Update repair progress and notify the authority inbox when work is complete. No live police unit is contacted." : "Move each report to the next status your role can set. This does not file a work order with an external municipality."}</p>
       {error && <p className="text-sm text-[#B42318]">{error}</p>}
       {lights.map((light) => {
         const next = nextLightStatuses(light.status as LightStatus).filter((status) => authority || (civic && CIVIC_STATUSES.has(status)));
@@ -530,17 +645,17 @@ export function IntelligenceBoard() {
       setMethods(m.error ? null : m);
     }).catch((e) => setError(e.message));
   }, []);
-  if (error) return <p className="p-4 text-sm text-[#B42318]">{error}</p>;
-  if (!temporal) return <p className="p-4 text-sm text-[#64748B]">Loading temporal and method files…</p>;
+  if (error) return <p className="text-sm text-red-600">{error}</p>;
+  if (!temporal) return <p className="text-sm text-[var(--muted)]">Loading temporal and method files…</p>;
   return (
-    <div className="space-y-4 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">Geospatial and temporal intelligence</h1>
-      <p className="text-sm text-[#64748B]">Published hotspots stay on the 1 km grid. DBSCAN and KDE are comparison only. Declining counts are not treated as safer streets.</p>
+    <div className="space-y-4">
+      <h2 className="text-lg font-bold text-[var(--navy)]">Patterns over time</h2>
+      <p className="text-sm text-[var(--muted)]">See how verified reports appear across days and hours. A drop in counts does not mean streets are safer.</p>
       <section className="rounded-2xl border border-[#D8E0E8] bg-white p-4 text-sm">
-        <h2 className="font-semibold text-[#17324D]">Timestamp quality</h2>
+        <h2 className="font-semibold text-[#17324D]">Report timing quality</h2>
         <p className="mt-1 text-[#64748B]">{temporal.timestamp_quality?.note}</p>
-        <p className="mt-2">occurred_at {temporal.timestamp_quality?.occurred_at ?? 0} · created_at fallback {temporal.timestamp_quality?.created_at_fallback ?? 0} · missing {temporal.timestamp_quality?.missing ?? 0}</p>
-        <p>Evidence in this series: demo {temporal.evidence?.synthetic ?? 0} · operational {temporal.evidence?.operational ?? 0}</p>
+        <p className="mt-2">With event time: {temporal.timestamp_quality?.occurred_at ?? 0} · Using received time: {temporal.timestamp_quality?.created_at_fallback ?? 0} · Missing time: {temporal.timestamp_quality?.missing ?? 0}</p>
+        <p>Sample records: {temporal.evidence?.synthetic ?? 0} · Verified reports: {temporal.evidence?.operational ?? 0}</p>
       </section>
       <div className="grid gap-3 md:grid-cols-2">
         <section className="rounded-2xl border border-[#D8E0E8] bg-white p-4 text-sm">
@@ -575,10 +690,10 @@ export function IntelligenceBoard() {
       </section>
       {methods && (
         <section className="rounded-2xl border border-[#D8E0E8] bg-white p-4 text-sm">
-          <h2 className="font-semibold text-[#17324D]">Method comparison (experimental)</h2>
-          <p className="mt-1 text-[#64748B]">DBSCAN and KDE are comparison-only. They are not published risk and are not drawn on the hotspot map.</p>
+          <h2 className="font-semibold text-[#17324D]">How hotspots are chosen</h2>
+          <p className="mt-1 text-[#64748B]">Other clustering methods are checked for comparison only. They are not shown as official risk on the map.</p>
           <p className="mt-1">{methods.why_grid}</p>
-          <p className="mt-2">Published grid cells: {methods.grid?.hotspot_cells}. DBSCAN clusters (not published): {methods.dbscan?.clusters}. KDE cells (not published): {methods.kde?.cells_above_threshold}.</p>
+          <p className="mt-2">Published hotspots: {methods.grid?.hotspot_cells}. Alternate clusters (not published): {methods.dbscan?.clusters}. Density check (not published): {methods.kde?.cells_above_threshold}.</p>
           <p className="mt-1 font-semibold text-[#17324D]">{methods.decision}</p>
         </section>
       )}

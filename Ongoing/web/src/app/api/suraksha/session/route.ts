@@ -17,8 +17,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { email?: string; password?: string };
-    return loginResponse(body.email || "", body.password || "");
+    const body = (await request.json()) as { email?: string; username?: string; password?: string };
+    return loginResponse(body.email || body.username || "", body.password || "");
   } catch (error) {
     return fail(error);
   }

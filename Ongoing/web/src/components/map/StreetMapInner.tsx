@@ -143,7 +143,7 @@ export function StreetMapInner({
       marker.bindPopup(`
         <div style="min-width:160px;font-family:Arial,sans-serif">
           <strong>${r.is_safe ? "Safe" : "Unsafe"}</strong>
-          ${r.is_synthetic ? ' <span style="font-size:10px;color:#7C3AED;font-weight:700">SYNTHETIC</span>' : ' <span style="font-size:10px;color:#065F46;font-weight:700">LIVE</span>'}<br/>
+          ${r.is_synthetic ? ' <span style="font-size:10px;color:#7C3AED;font-weight:700">SAMPLE</span>' : ' <span style="font-size:10px;color:#065F46;font-weight:700">VERIFIED</span>'}<br/>
           <span style="color:#6B7280;font-size:12px">${escapeHtml(r.area)}</span><br/>
           ${r.safety_rating != null ? `<span style="font-size:12px">Rating: ${r.safety_rating}/5</span><br/>` : ""}
           <span style="font-size:11px;color:#9CA3AF">${new Date(r.created_at).toLocaleString()}</span>

@@ -22,13 +22,13 @@ export default function DistrictsPage() {
   const ranked = [...byDistrict.entries()].sort((a, b) => b[1].reports - a[1].reports);
   return (
     <main className="space-y-4 p-4">
-      <h1 className="text-2xl font-bold text-[#0B1D33]">District Analysis</h1>
-      <p className="text-sm text-[#64748B]">Counts come from published grid cells. This is not a street-level risk score. {coverage?.geographic_coverage_note}</p>
-      <p className="text-sm">Districts with classified rows: {coverage?.districts_with_classified_rows ?? "—"} of {coverage?.districts_in_state ?? 30}</p>
+      <h1 className="text-2xl font-bold text-[#0B1D33]">District overview</h1>
+      <p className="text-sm text-[#64748B]">These counts summarise safety hotspots by district. They are not a street-level risk score. {coverage?.geographic_coverage_note}</p>
+      <p className="text-sm">Districts with hotspot data: {coverage?.districts_with_classified_rows ?? "—"} of {coverage?.districts_in_state ?? 30}</p>
       {ranked.map(([name, stats]) => (
         <article key={name} className="rounded-xl border bg-white p-4 text-sm">
           <strong>{name}</strong>
-          <p className="mt-1 text-[#64748B]">{stats.count} hotspot cells · {stats.reports} reports in those cells</p>
+          <p className="mt-1 text-[#64748B]">{stats.count} hotspots · {stats.reports} reports in those areas</p>
         </article>
       ))}
     </main>

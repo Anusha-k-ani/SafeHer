@@ -88,6 +88,7 @@ export type IncidentReport = {
   client_id: string | null;
   simulated: false;
   created_at: string;
+  review_history?: { at: string; by: string; status: string; note: string }[];
 };
 
 export type SosAlert = {
@@ -147,9 +148,31 @@ export type Notice = {
   user_id: string;
   title: string;
   body: string;
-  delivery: "simulated_not_sent_to_a_phone";
+  delivery: "in_app_only" | "simulated_not_sent_to_a_phone";
+  status?: "created" | "pending" | "delivered" | "read" | "failed";
+  kind?: string;
+  event_key?: string;
+  related_id?: string | null;
   created_at: string;
   read: boolean;
+  read_at?: string | null;
+};
+
+export type ReportMessage = {
+  id: string;
+  report_id: string;
+  sender_id: string;
+  sender_role: Role;
+  body: string;
+  created_at: string;
+  read_by: string[];
+};
+
+export type RiskSubscription = {
+  id: string;
+  user_id: string;
+  area: string;
+  created_at: string;
 };
 
 export type Audit = {
@@ -187,6 +210,7 @@ export function homeFor(role: Role): string {
   if (role === "public") return "/(citizen)/(tabs)";
   if (role === "patrol") return "/(patrol)";
   if (role === "municipal") return "/(municipal)";
+  if (role === "admin") return "/(admin)/(tabs)";
   return "/(authority)/(tabs)";
 }
 

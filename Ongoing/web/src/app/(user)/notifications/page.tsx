@@ -1,30 +1,136 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
+type Notice = {
+  id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  delivery: string;
+  status: string;
+  kind?: string;
+  related_id?: string | null;
+  read: boolean;
+};
+
+function hrefForNotice(note: Notice): string | null {
+  const kind = note.kind || "";
+  if (kind.startsWith("sos")) return "/authority/alerts?view=sos";
+  if (kind === "risk_alert") return "/authority/alerts?view=risk";
+  if (kind.startsWith("incident") || kind === "message") return "/authority/incidents";
+  if (kind === "assignment") return "/patrol";
+  if (kind === "streetlight") return "/authority/lights";
+  if (note.related_id?.startsWith("sos") || note.related_id?.includes("sos")) return "/authority/alerts?view=sos";
+  return null;
+}
+
 export default function NotificationsPage() {
-  const [notices, setNotices] = useState<{ id: string; title: string; body: string; created_at: string; delivery: string }[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [unread, setUnread] = useState(0);
   const [error, setError] = useState("");
-  useEffect(() => {
-    fetch("/api/suraksha/inbox").then((r) => r.json()).then((d) => {
-      if (!d.ok) setError("Sign in to see in-app notices.");
-      else setNotices(d.notices || []);
-    });
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setError("");
+    const res = await fetch("/api/suraksha/inbox", { cache: "no-store" });
+    const data = await res.json();
+    if (!data.ok) {
+      setError("Sign in to see notifications.");
+      setNotices([]);
+      setUnread(0);
+    } else {
+      setNotices(data.notices || []);
+      setUnread(data.unread_count ?? 0);
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads inbox notices asynchronously.
+    void load();
+  }, [load]);
+
+  async function markOne(id: string) {
+    await fetch("/api/suraksha/inbox", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "mark_read", id }),
+    });
+    await load();
+  }
+
+  async function markAll() {
+    await fetch("/api/suraksha/inbox", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "mark_all_read" }),
+    });
+    await load();
+  }
+
   return (
     <main className="mx-auto max-w-xl space-y-4 px-4 py-10">
-      <h1 className="text-3xl font-bold text-[#0B1D33]">Notifications</h1>
-      <p className="text-sm text-[#64748B]">These are stored in-app notices. They are not SMS, email or push.</p>
-      {error && <p className="text-sm text-[#B42318]">{error} <Link href="/login" className="underline">Login</Link></p>}
-      {notices.map((note) => (
-        <article key={note.id} className="rounded-2xl border bg-white p-4">
-          <strong>{note.title}</strong>
-          <p className="mt-1 text-sm text-[#64748B]">{note.body}</p>
-          <p className="mt-2 text-xs text-[#94A3B8]">{new Date(note.created_at).toLocaleString("en-IN")} · {note.delivery}</p>
-        </article>
-      ))}
-      {notices.length === 0 && !error && <p className="text-sm text-[#64748B]">No notices yet.</p>}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-[var(--navy)]">Notifications</h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Updates about reports and alerts. These are in-app notices only — not SMS or phone calls.
+            {unread > 0 ? (
+              <>
+                {" "}
+                Unread: <strong>{unread}</strong>
+              </>
+            ) : null}
+          </p>
+        </div>
+        {unread > 0 ? (
+          <button type="button" className="rounded-xl border px-3 py-2 text-sm font-semibold" onClick={() => void markAll()}>
+            Mark all read
+          </button>
+        ) : null}
+      </div>
+      {error ? (
+        <p className="text-sm text-red-600">
+          {error}{" "}
+          <Link href="/login" className="underline">
+            Login
+          </Link>
+        </p>
+      ) : null}
+      {loading ? <p className="text-sm text-[var(--muted)]">Loading…</p> : null}
+      {notices.map((note) => {
+        const href = hrefForNotice(note);
+        return (
+          <article
+            key={note.id}
+            className={`rounded-2xl border bg-white p-4 ${note.read ? "border-[var(--border)]" : "border-indigo-200 bg-indigo-50/40"}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <strong>{note.title}</strong>
+              <span className="text-xs font-semibold uppercase text-[var(--muted)]">{note.read ? "Read" : "New"}</span>
+            </div>
+            <p className="mt-1 text-sm text-[var(--muted)]">{note.body}</p>
+            <p className="mt-2 text-xs text-[var(--muted)]">{new Date(note.created_at).toLocaleString("en-IN")}</p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              {href ? (
+                <Link href={href} className="text-sm font-semibold text-indigo-600">
+                  Open related item →
+                </Link>
+              ) : null}
+              {!note.read ? (
+                <button type="button" className="text-sm font-semibold text-indigo-600" onClick={() => void markOne(note.id)}>
+                  Mark as read
+                </button>
+              ) : null}
+            </div>
+          </article>
+        );
+      })}
+      {!loading && notices.length === 0 && !error ? (
+        <p className="text-sm text-[var(--muted)]">No notifications yet. New reports and alerts will appear here.</p>
+      ) : null}
     </main>
   );
 }

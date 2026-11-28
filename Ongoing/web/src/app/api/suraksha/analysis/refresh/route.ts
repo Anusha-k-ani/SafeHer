@@ -22,8 +22,8 @@ export async function POST(request: Request) {
       refresh,
       note:
         refresh.state === "running" || refresh.state === "requested"
-          ? "Module 1 is running. Figures on screen stay at the last successful run until this finishes."
-          : "Refresh status recorded.",
+          ? "Safety information is updating. Figures on screen stay at the last successful update until this finishes."
+          : "Safety information updated.",
     });
   } catch (error) {
     return fail(error, 401);

@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
 import path from "path";
+import { syncRiskAlertNoticesFromAnalysis } from "@/lib/suraksha/store";
 
 export type RefreshState = {
   state: "idle" | "requested" | "running" | "completed" | "failed";
@@ -145,6 +146,11 @@ export function scheduleAnalysis(): RefreshState {
         error: null,
         pid: null,
       });
+      try {
+        syncRiskAlertNoticesFromAnalysis();
+      } catch {
+        /* notices are best-effort after successful analysis */
+      }
     } else {
       saveRefresh({
         ...readRefresh(),

@@ -6,6 +6,8 @@ import type {
   Overview,
   PatrolTask,
   PatrolUnit,
+  ReportMessage,
+  RiskSubscription,
   SosAlert,
   StreetlightReport,
 } from "./types";
@@ -101,9 +103,54 @@ export async function fetchInbox() {
   return api<{
     ok: true;
     notices: Notice[];
+    unread_count: number;
     audit: Audit[];
     overview: Overview | null;
   }>("/api/suraksha/inbox");
+}
+
+export async function markNoticeRead(id: string) {
+  return api<{ ok: true; notice: Notice; unread_count: number }>("/api/suraksha/inbox", {
+    method: "PATCH",
+    body: { action: "mark_read", id },
+  });
+}
+
+export async function markAllNoticesRead() {
+  return api<{ ok: true; updated: number; unread_count: number }>("/api/suraksha/inbox", {
+    method: "PATCH",
+    body: { action: "mark_all_read" },
+  });
+}
+
+export async function fetchMessages(reportId: string) {
+  return api<{ ok: true; messages: ReportMessage[] }>(
+    `/api/suraksha/messages?report_id=${encodeURIComponent(reportId)}`,
+  );
+}
+
+export async function sendMessage(reportId: string, body: string) {
+  return api<{ ok: true; message: ReportMessage }>("/api/suraksha/messages", {
+    method: "POST",
+    body: { report_id: reportId, body },
+  });
+}
+
+export async function fetchSubscriptions() {
+  return api<{ ok: true; subscriptions: RiskSubscription[] }>("/api/suraksha/subscriptions");
+}
+
+export async function subscribeRiskArea(area: string) {
+  return api<{ ok: true; subscription: RiskSubscription }>("/api/suraksha/subscriptions", {
+    method: "POST",
+    body: { area },
+  });
+}
+
+export async function unsubscribeRiskArea(id: string) {
+  return api<{ ok: true }>(`/api/suraksha/subscriptions?id=${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export async function fetchAnalysis(name: string) {
@@ -111,11 +158,22 @@ export async function fetchAnalysis(name: string) {
 }
 
 export async function getCurrentPosition(): Promise<{ lat: number; lon: number } | null> {
-  const Location = await import("expo-location");
-  const { status } = await Location.requestForegroundPermissionsAsync();
-  if (status !== "granted") return null;
-  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-  return { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  try {
+    const Location = await import("expo-location");
+    const permission = await Promise.race([
+      Location.requestForegroundPermissionsAsync(),
+      new Promise<{ status: "denied" }>((resolve) => setTimeout(() => resolve({ status: "denied" }), 2500)),
+    ]);
+    if (permission.status !== "granted") return null;
+    const pos = (await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+    ])) as { coords: { latitude: number; longitude: number } } | null;
+    if (!pos) return null;
+    return { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  } catch {
+    return null;
+  }
 }
 
 /** Aliases used by older screen drafts. */

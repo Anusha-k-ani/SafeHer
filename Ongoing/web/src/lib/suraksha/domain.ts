@@ -2,6 +2,17 @@
 
 export type Role = "public" | "supervisor" | "reviewer" | "patrol" | "municipal" | "admin";
 
+/** Local-only demo accounts used when Supabase env vars are not configured. */
+export const DEMO_USERS: { id: string; name: string; username: string; role: Role; password: string }[] = [
+  { id: "u-citizen", name: "Demo citizen", username: "citizen", role: "public", password: "suraksha-demo" },
+  { id: "u-anu", name: "Anu", username: "anu", role: "public", password: "suraksha-demo" },
+  { id: "u-supervisor", name: "Demo supervisor", username: "supervisor", role: "supervisor", password: "suraksha-demo" },
+  { id: "u-reviewer", name: "Demo reviewer", username: "reviewer", role: "reviewer", password: "suraksha-demo" },
+  { id: "u-patrol", name: "Demo patrol", username: "patrol", role: "patrol", password: "suraksha-demo" },
+  { id: "u-municipal", name: "Demo municipal", username: "municipal", role: "municipal", password: "suraksha-demo" },
+  { id: "u-admin", name: "Demo administrator", username: "admin", role: "admin", password: "suraksha-demo" },
+];
+
 export const INCIDENT_CATEGORIES = [
   "Verbal harassment / eve-teasing",
   "Stalking or being followed",

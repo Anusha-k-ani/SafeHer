@@ -1,14 +1,15 @@
 {
   "timestamp_quality": {
-    "occurred_at": 0,
+    "occurred_at": 1,
     "created_at_fallback": 534,
     "missing": 0,
     "note": "Occurrence time is used when it parses. created_at is a fallback and is labelled."
   },
   "evidence": {
-    "synthetic": 534
+    "synthetic": 534,
+    "operational": 1
   },
-  "span_days": 70,
+  "span_days": 180,
   "daily": [
     {
       "date": "2026-06-01",
@@ -293,6 +294,10 @@
     {
       "date": "2026-08-10",
       "count": 5
+    },
+    {
+      "date": "2026-11-28",
+      "count": 1
     }
   ],
   "weekly": [
@@ -339,6 +344,10 @@
     {
       "week": "2026-W33",
       "count": 5
+    },
+    {
+      "week": "2026-W48",
+      "count": 1
     }
   ],
   "monthly": [
@@ -353,6 +362,10 @@
     {
       "month": "2026-08",
       "count": 67
+    },
+    {
+      "month": "2026-11",
+      "count": 1
     }
   ],
   "hour_of_day": [
@@ -426,7 +439,7 @@
     },
     {
       "hour": 17,
-      "count": 20
+      "count": 21
     },
     {
       "hour": 18,
@@ -476,7 +489,7 @@
     },
     {
       "day": "Saturday",
-      "count": 73
+      "count": 74
     },
     {
       "day": "Sunday",
@@ -484,8 +497,8 @@
     }
   ],
   "date_range_comparison": {
-    "first_half_count": 272,
-    "second_half_count": 262,
+    "first_half_count": 534,
+    "second_half_count": 1,
     "interpretation": "Counts in the first and second halves of the observed span. Not a safety improvement claim."
   },
   "seasonal": {
@@ -493,7 +506,8 @@
     "months_present": [
       "2026-06",
       "2026-07",
-      "2026-08"
+      "2026-08",
+      "2026-11"
     ],
     "reason": "Seasonal comparison needs a full year of occurrence times. This extract covers fewer than 12 months."
   }

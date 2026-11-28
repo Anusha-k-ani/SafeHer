@@ -1,13 +1,16 @@
 export const colors = {
-  brand: "#0F766E",
-  brandDark: "#0B1D33",
-  accent: "#14B8A6",
-  danger: "#E02424",
-  warning: "#B45309",
-  bg: "#F4F7FA",
+  brand: "#4F46E5",
+  brandDark: "#17243A",
+  brandDeep: "#0F172A",
+  accent: "#0D9488",
+  accentSoft: "#99F6E4",
+  danger: "#DC2626",
+  warning: "#D97706",
+  success: "#16A34A",
+  bg: "#F5F7FB",
   card: "#FFFFFF",
-  border: "#D8E0E8",
-  text: "#0B1D33",
+  border: "#E2E8F0",
+  text: "#17243A",
   muted: "#64748B",
   white: "#FFFFFF",
 };
@@ -18,4 +21,23 @@ export const spacing = {
   md: 12,
   lg: 16,
   xl: 24,
+  xxl: 32,
+};
+
+export const radii = {
+  sm: 10,
+  md: 14,
+  lg: 18,
+  xl: 24,
+  full: 999,
+};
+
+export const shadow = {
+  card: {
+    shadowColor: "#17243A",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
+    shadowRadius: 16,
+    elevation: 3,
+  },
 };

@@ -1,22 +1,23 @@
 import { ScrollView } from "react-native";
 import { Card, Muted, Screen, Title } from "@/components/ui";
+import { RISK_DOCK_CLEARANCE_FLOATING } from "@/components/RiskAlertDock";
 
 export default function CommunityScreen() {
   return (
     <Screen>
-      <ScrollView>
+      <ScrollView contentContainerStyle={{ paddingBottom: RISK_DOCK_CLEARANCE_FLOATING }}>
         <Card>
           <Title>Community</Title>
           <Muted>
-            Community reports help highlight streets and areas that need attention. Verified reports inform the
-            authority map and analysis products — they are not a crime prediction.
+            Shared reports help show streets and areas that need attention. Verified reports support the safety map.
+            They are not a crime prediction.
           </Muted>
         </Card>
         <Card>
           <Title>How to help</Title>
-          <Muted>1. File accurate incident or streetlight reports with GPS.</Muted>
-          <Muted>2. Check the safety map for nearby community signals.</Muted>
-          <Muted>3. Use SOS only when you need in-app escalation plus phone helplines.</Muted>
+          <Muted>1. File accurate incident or streetlight reports with location when possible.</Muted>
+          <Muted>2. Check the safety map for nearby reports and alerts.</Muted>
+          <Muted>3. For danger, call 112. You can also create an in-app emergency report.</Muted>
         </Card>
       </ScrollView>
     </Screen>

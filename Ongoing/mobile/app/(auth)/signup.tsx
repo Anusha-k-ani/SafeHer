@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { router } from "expo-router";
+import { Link, router } from "expo-router";
+import { StyleSheet } from "react-native";
 import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
+import { colors } from "@/constants/theme";
 
 export default function SignupScreen() {
   const { register } = useAuth();
@@ -17,6 +19,10 @@ export default function SignupScreen() {
   async function onSubmit() {
     setError("");
     setNotice("");
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
     setLoading(true);
     try {
       const result = await register({
@@ -42,6 +48,7 @@ export default function SignupScreen() {
       <Card>
         <Title>Create citizen account</Title>
         <Muted>Authority accounts are assigned by administrators.</Muted>
+        <Muted>For a quick expo demo without signup, Sign in as citizen / suraksha-demo.</Muted>
         <Field label="Display name" value={displayName} onChangeText={setDisplayName} />
         <Field
           label="Username"
@@ -57,11 +64,18 @@ export default function SignupScreen() {
           value={email}
           onChangeText={setEmail}
         />
-        <Field label="Password" secureTextEntry value={password} onChangeText={setPassword} />
+        <Field label="Password (min 8)" secureTextEntry value={password} onChangeText={setPassword} />
         <ErrorText>{error}</ErrorText>
         {notice ? <Muted>{notice}</Muted> : null}
         <Button label="Create account" onPress={onSubmit} loading={loading} />
+        <Muted>
+          Already registered? <Link href="/(auth)/login" style={styles.link}>Sign in</Link>
+        </Muted>
       </Card>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  link: { color: colors.brand, fontWeight: "700" },
+});

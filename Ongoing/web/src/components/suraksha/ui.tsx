@@ -18,5 +18,22 @@ export function toneFor(status: string): "red" | "amber" | "blue" | "green" | "g
 }
 
 export function label(status: string) {
-  return status.replaceAll("_", " ");
+  const names: Record<string, string> = {
+    submitted: "Submitted",
+    under_review: "Under Review",
+    verified: "Verified",
+    flagged: "Flagged",
+    created: "New",
+    acknowledged: "Acknowledged",
+    resolved: "Resolved",
+    cancelled: "Cancelled",
+    unit_assigned: "Assigned",
+    responding: "Responding",
+    notification_attempted: "New",
+    notification_failed: "New",
+    location_unavailable: "New",
+    escalated: "Escalated",
+  };
+  if (names[status]) return names[status];
+  return status.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }

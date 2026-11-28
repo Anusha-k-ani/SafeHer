@@ -9,7 +9,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { colors, spacing } from "@/constants/theme";
+import { colors, radii, shadow, spacing } from "@/constants/theme";
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   return <View style={[styles.screen, style]}>{children}</View>;
@@ -67,8 +67,10 @@ export function Button({
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: bg, opacity: disabled || loading ? 0.5 : pressed ? 0.85 : 1 },
-        variant === "ghost" && { borderWidth: 1, borderColor: colors.border },
+        { backgroundColor: bg, opacity: disabled || loading ? 0.5 : pressed ? 0.88 : 1 },
+        pressed && { transform: [{ scale: 0.985 }] },
+        variant === "ghost" && { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+        variant === "primary" && styles.buttonPrimaryShadow,
       ]}
     >
       {loading ? <ActivityIndicator color={color} /> : <Text style={[styles.buttonText, { color }]}>{text}</Text>}
@@ -148,10 +150,11 @@ export function EmptyState({ title, body }: { title: string; body?: string }) {
   );
 }
 
-export function LoadingBlock() {
+export function LoadingBlock({ label }: { label?: string } = {}) {
   return (
     <View style={styles.loading}>
       <ActivityIndicator color={colors.brand} size="large" />
+      {label ? <Muted>{label}</Muted> : null}
     </View>
   );
 }
@@ -173,17 +176,19 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.card,
-    borderColor: colors.border,
+    borderColor: "rgba(213,222,232,0.9)",
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: radii.lg,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    ...shadow.card,
   },
   title: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "800",
     color: colors.text,
     marginBottom: spacing.sm,
+    letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 16,
@@ -194,7 +199,7 @@ const styles = StyleSheet.create({
   muted: {
     fontSize: 14,
     color: colors.muted,
-    lineHeight: 20,
+    lineHeight: 21,
   },
   error: {
     color: colors.danger,
@@ -202,12 +207,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   button: {
-    height: 48,
-    borderRadius: 12,
+    height: 50,
+    borderRadius: radii.full,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.lg,
     marginTop: spacing.sm,
+  },
+  buttonPrimaryShadow: {
+    shadowColor: colors.brand,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
   },
   buttonText: {
     fontWeight: "700",
@@ -224,15 +236,15 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: 12,
+    paddingVertical: 13,
     backgroundColor: colors.white,
     color: colors.text,
   },
   pill: {
     alignSelf: "flex-start",
-    borderRadius: 999,
+    borderRadius: radii.full,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -245,15 +257,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: spacing.xl,
+    backgroundColor: colors.bg,
   },
   stat: {
     flex: 1,
     minWidth: "45%",
   },
   statValue: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: "800",
     color: colors.text,
     marginTop: 4,
+    letterSpacing: -0.4,
   },
 });

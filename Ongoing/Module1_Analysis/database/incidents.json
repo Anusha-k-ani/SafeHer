@@ -15998,5 +15998,25 @@
     "status": "approved",
     "district_match": "polygon",
     "nearest_street": null
+  },
+  {
+    "_id": "INC-0001",
+    "lat": 17.33,
+    "lon": 76.83,
+    "area": "Kalaburagi",
+    "district": "Kalaburagi",
+    "created_at": "2026-11-28T17:26:29.495Z",
+    "time_of_day": "evening",
+    "is_safe": false,
+    "harassment_reported": true,
+    "incident_like": true,
+    "incident_type": "eve_teasing",
+    "cell_lat": 17.330000000000002,
+    "cell_lon": 76.83,
+    "is_synthetic": false,
+    "source": "suraksha-store",
+    "status": "approved",
+    "district_match": "polygon",
+    "nearest_street": null
   }
 ]

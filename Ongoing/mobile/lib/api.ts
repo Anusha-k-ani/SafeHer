@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 
 const ACCESS_KEY = "suraksha_access_token";
@@ -20,19 +22,41 @@ export function isApiConfigured(): boolean {
   return Boolean(apiBaseUrl());
 }
 
+async function getItem(key: string): Promise<string | null> {
+  if (Platform.OS === "web") return AsyncStorage.getItem(key);
+  try {
+    return await SecureStore.getItemAsync(key);
+  } catch {
+    return AsyncStorage.getItem(key);
+  }
+}
+
+async function setItem(key: string, value: string | null): Promise<void> {
+  if (Platform.OS === "web") {
+    if (value) await AsyncStorage.setItem(key, value);
+    else await AsyncStorage.removeItem(key);
+    return;
+  }
+  try {
+    if (value) await SecureStore.setItemAsync(key, value);
+    else await SecureStore.deleteItemAsync(key);
+  } catch {
+    if (value) await AsyncStorage.setItem(key, value);
+    else await AsyncStorage.removeItem(key);
+  }
+}
+
 export async function getAccessToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(ACCESS_KEY);
+  return getItem(ACCESS_KEY);
 }
 
 export async function getRefreshToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(REFRESH_KEY);
+  return getItem(REFRESH_KEY);
 }
 
 export async function setTokens(access: string | null, refresh: string | null): Promise<void> {
-  if (access) await SecureStore.setItemAsync(ACCESS_KEY, access);
-  else await SecureStore.deleteItemAsync(ACCESS_KEY);
-  if (refresh) await SecureStore.setItemAsync(REFRESH_KEY, refresh);
-  else await SecureStore.deleteItemAsync(REFRESH_KEY);
+  await setItem(ACCESS_KEY, access);
+  await setItem(REFRESH_KEY, refresh);
 }
 
 export async function clearTokens(): Promise<void> {
@@ -50,7 +74,7 @@ type ApiOptions = {
 export async function api<T = unknown>(path: string, options: ApiOptions = {}): Promise<T> {
   const base = apiBaseUrl();
   if (!base) {
-    throw new ApiError("Set EXPO_PUBLIC_API_BASE_URL to your Suraksha web app URL.", 503);
+    throw new ApiError("SurakshaSetu is not connected to a server yet. Please try again later.", 503);
   }
 
   const headers: Record<string, string> = {
@@ -66,7 +90,7 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
     const token = await getAccessToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     const refresh = await getRefreshToken();
-    if (refresh) headers["x-refresh-token"] = refresh;
+    if (refresh) headers["X-Refresh-Token"] = refresh;
   }
 
   const res = await fetch(`${base}${path.startsWith("/") ? path : `/${path}`}`, {

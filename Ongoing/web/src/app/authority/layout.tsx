@@ -1,12 +1,11 @@
 import { requireRoles } from "@/lib/suraksha/guard";
-import { RoleNav } from "@/components/suraksha/Workspaces";
+import { AuthorityShell } from "@/components/suraksha/AuthorityShell";
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const session = await requireRoles(["supervisor", "reviewer", "admin"], "/authority");
+  const session = await requireRoles(["supervisor", "reviewer", "admin", "patrol", "municipal"], "/authority");
   return (
-    <div className="min-h-full bg-[#E8EEF4]">
-      <RoleNav role={session.role as "supervisor" | "reviewer" | "admin"} />
+    <AuthorityShell role={session.role as "supervisor" | "reviewer" | "admin" | "patrol" | "municipal"}>
       {children}
-    </div>
+    </AuthorityShell>
   );
 }

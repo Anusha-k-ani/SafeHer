@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { Role } from "./domain";
 
 export type SessionUser = { id: string; name: string; role: Role; username: string };
@@ -20,15 +21,22 @@ const SessionContext = createContext<SessionContextValue>({
 });
 
 async function fetchSession(): Promise<SessionUser | null> {
-  const res = await fetch("/api/suraksha/session", { cache: "no-store" });
+  const res = await fetch("/api/suraksha/session", { cache: "no-store", credentials: "same-origin" });
   if (!res.ok) return null;
   const data = await res.json();
   return data.user || null;
 }
 
-export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [loading, setLoading] = useState(true);
+export function SessionProvider({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: SessionUser | null;
+}) {
+  const pathname = usePathname();
+  const [user, setUser] = useState<SessionUser | null>(initialUser);
+  const [loading, setLoading] = useState(!initialUser);
 
   const refresh = useCallback(async () => {
     const next = await fetchSession();
@@ -38,14 +46,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await fetch("/api/suraksha/session", { method: "DELETE" });
+    await fetch("/api/suraksha/session", { method: "DELETE", credentials: "same-origin" });
     setUser(null);
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Refreshes session from the API and updates after the request.
+    // Keep client nav in sync after login/signup and route changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Session sync from the API after navigation.
     refresh().catch(() => setLoading(false));
-  }, [refresh]);
+  }, [refresh, pathname]);
+
+  useEffect(() => {
+    setUser(initialUser);
+    if (initialUser) setLoading(false);
+  }, [initialUser]);
 
   return <SessionContext.Provider value={{ user, loading, refresh, logout }}>{children}</SessionContext.Provider>;
 }

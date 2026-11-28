@@ -53,14 +53,15 @@ export default function AdminHotspotsPage() {
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6">
       <div>
         <p className="text-sm font-bold uppercase tracking-wide text-[#7C3AED]">
-          Module 1 · analysis
+          Safety hotspots
         </p>
         <h1 className="mt-1 text-3xl font-extrabold text-[#111827]">
           Hotspots and patrol alerts
         </h1>
         <p className="mt-2 max-w-3xl text-[#6B7280]">
-          Clusters of unsafe / incident-like app reports on a ~1 km grid. OSM
-          street scores stay a separate layer. Not live crime prediction.
+          Areas with clustered verified incident reports (about 1 km). Streetlight
+          and environment scores stay on a separate map layer. This is not live
+          crime prediction.
         </p>
       </div>
 

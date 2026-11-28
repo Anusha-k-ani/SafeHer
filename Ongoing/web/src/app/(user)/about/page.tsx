@@ -11,11 +11,11 @@ export default function AboutPage() {
       </p>
       <p>
         BMS Institute of Technology &amp; Management, Department of MCA. Guide: Dr. M. Sridevi.
-        Contributors: Anusha K (Module 1 — geospatial analysis) and Aman Yadav (Module 2 — citizen and authority application).
+        Contributors: Anusha K (geospatial safety analysis) and Aman Yadav (citizen and authority applications).
       </p>
       <p>
         This application is a decision-support and reporting tool. It does not replace 112, a police control room, or professional judgement.
-        Risk Alerts in this demo are recorded in-app only.
+        Risk Alerts are recorded in-app only and do not dispatch emergency services.
       </p>
       <p>
         Character illustrations are original project artwork, not existing copyrighted anime characters.

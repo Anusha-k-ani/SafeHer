@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { router } from "expo-router";
 import { Button, Card, ErrorText, Field, Muted, Screen, Title } from "@/components/ui";
+import { RISK_DOCK_CLEARANCE_FLOATING } from "@/components/RiskAlertDock";
 import { ApiError } from "@/lib/api";
 import { createLight, getCurrentPosition } from "@/lib/suraksha";
 import { LIGHT_FAULTS } from "@/lib/types";
@@ -34,7 +35,7 @@ export default function StreetlightScreen() {
 
   return (
     <Screen>
-      <ScrollView>
+      <ScrollView contentContainerStyle={{ paddingBottom: RISK_DOCK_CLEARANCE_FLOATING }} keyboardShouldPersistTaps="handled">
         <Card>
           <Title>Streetlight report</Title>
           <Muted>Municipal teams review these through the Suraksha lights workflow.</Muted>

@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServer, supabaseConfigured } from "@/lib/supabase-server";
-import { REFRESH_COOKIE, SESSION_COOKIE, sessionFromRequest, tokensFromRequest, type Session } from "./auth";
+import {
+  REFRESH_COOKIE,
+  SESSION_COOKIE,
+  authenticateLocal,
+  issueLocalSession,
+  sessionFromRequest,
+  tokensFromRequest,
+  type Session,
+} from "./auth";
 import { homeFor } from "./domain";
 
 export function json(data: unknown, status = 200, headers?: HeadersInit) {
@@ -22,10 +30,40 @@ export async function requireUser(request: Request): Promise<Session> {
   return session;
 }
 
-export async function loginResponse(email: string, password: string) {
-  if (!supabaseConfigured()) return json({ ok: false, error: "Authentication is not configured. Add the Supabase URL and anon key." }, 503);
+export async function loginResponse(emailOrUsername: string, password: string) {
+  // Local demo accounts remain available for viva / offline demos even when Supabase is configured.
+  const local = authenticateLocal(emailOrUsername, password);
+  if (local) {
+    const token = issueLocalSession(local);
+    // access_token is required by the mobile app (Bearer). Cookie is for the web UI.
+    const res = json({
+      ok: true,
+      role: local.role,
+      name: local.name,
+      username: local.username,
+      home: local.home,
+      access_token: token,
+      expires_in: 12 * 60 * 60,
+    });
+    res.cookies.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 12 * 60 * 60,
+    });
+    return res;
+  }
+
+  if (!supabaseConfigured()) {
+    return json({
+      ok: false,
+      error: "Unknown username or password. Local demo accounts: citizen, supervisor, reviewer, patrol, municipal, admin.",
+    }, 401);
+  }
+
   const client = createSupabaseServer();
-  const { data, error } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  const { data, error } = await client.auth.signInWithPassword({ email: emailOrUsername.trim().toLowerCase(), password });
   if (error || !data.session || !data.user) return json({ ok: false, error: "Email or password is incorrect." }, 401);
   const { data: profile, error: profileError } = await client.from("profiles")
     .select("display_name, role, username").eq("id", data.user.id).single();
@@ -51,7 +89,7 @@ export async function loginResponse(email: string, password: string) {
 
 export async function logoutResponse(request: Request) {
   const { accessToken, refreshToken } = tokensFromRequest(request);
-  if (accessToken && refreshToken && supabaseConfigured()) {
+  if (accessToken && refreshToken && supabaseConfigured() && !accessToken.startsWith("local.")) {
     const client = createSupabaseServer(accessToken);
     await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
     await client.auth.signOut();

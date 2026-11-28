@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { Button, Card, Muted, Screen, Title } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { apiBaseUrl, isApiConfigured } from "@/lib/api";
+import { isApiConfigured } from "@/lib/api";
 
 export default function AuthoritySettings() {
   const { user, logout } = useAuth();
@@ -12,7 +12,7 @@ export default function AuthoritySettings() {
         <Muted>
           Signed in as {user?.name} ({user?.role})
         </Muted>
-        <Muted>API: {isApiConfigured() ? apiBaseUrl() : "not configured"}</Muted>
+        <Muted>{isApiConfigured() ? "Connected to SurakshaSetu" : "Not connected to SurakshaSetu"}</Muted>
         <Button
           label="Sign out"
           variant="danger"
