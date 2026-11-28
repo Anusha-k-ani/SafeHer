@@ -296,7 +296,7 @@ Suggested walkthrough:
 
 ---
 
-## Project information and contributors
+## Project information
 
 | Detail | Information |
 | --- | --- |
@@ -305,6 +305,11 @@ Suggested walkthrough:
 | Institution | BMS Institute of Technology & Management |
 | Department | Department of MCA |
 | Project guide | Dr. M. Sridevi |
+
+### Contributors
+
+| Contributor | Responsibility |
+| --- | --- |
 | Anusha K. | Analysis and hotspot identification |
 | Aman Yadav | Application and dashboard |
 
