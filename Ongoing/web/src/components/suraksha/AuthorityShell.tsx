@@ -23,12 +23,34 @@ import {
   Radar,
   Route,
   Settings,
+  Shield,
   Siren,
+  Users,
   X,
 } from "lucide-react";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Logo } from "@/components/brand/Logo";
+import { OpsToastHost } from "@/components/suraksha/OpsToast";
+import { isSupabaseConfigured } from "@/lib/supabase-config";
 import { cn } from "@/lib/utils";
+
+function LiveOpsBadge() {
+  const live = isSupabaseConfigured();
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide",
+        live
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+          : "border-amber-400/30 bg-amber-400/10 text-amber-100",
+      )}
+      title={live ? "Supabase Realtime available; boards also poll as backup" : "Polling mode — set Supabase anon URL for Realtime"}
+    >
+      <span className={cn("h-1.5 w-1.5 rounded-full", live ? "animate-pulse bg-emerald-400" : "animate-pulse bg-amber-300")} />
+      {live ? "Live" : "Polling"}
+    </span>
+  );
+}
 
 type Role = "supervisor" | "reviewer" | "admin" | "patrol" | "municipal";
 
@@ -37,18 +59,18 @@ type NavItem = { href: string; label: string; icon: React.ComponentType<{ classN
 function navFor(role: Role): NavItem[] {
   if (role === "patrol") {
     return [
-      { href: "/patrol", label: "Assignments", icon: Route },
+      { href: "/authority/my-tasks", label: "Assignments", icon: Route },
       { href: "/authority/map", label: "Safety Map", icon: Map },
-      { href: "/notifications", label: "Notifications", icon: Bell },
+      { href: "/authority/notifications", label: "Notifications", icon: Bell },
       { href: "/authority/help", label: "Help", icon: HelpCircle },
     ];
   }
   if (role === "municipal") {
     return [
-      { href: "/municipal", label: "Assignments", icon: Lightbulb },
+      { href: "/authority/municipal", label: "Assignments", icon: Lightbulb },
       { href: "/authority/lights", label: "Infrastructure", icon: Lightbulb },
       { href: "/authority/map", label: "Safety Map", icon: Map },
-      { href: "/notifications", label: "Notifications", icon: Bell },
+      { href: "/authority/notifications", label: "Notifications", icon: Bell },
       { href: "/authority/help", label: "Help", icon: HelpCircle },
     ];
   }
@@ -66,7 +88,7 @@ function navFor(role: Role): NavItem[] {
   }
 
   items.push(
-    { href: "/notifications", label: "Notifications", icon: Bell },
+    { href: "/authority/notifications", label: "Notifications", icon: Bell },
     { href: "/authority/intelligence", label: "Analytics", icon: Radar },
     { href: "/authority/exports", label: "Exports", icon: Download },
     { href: "/authority/districts", label: "Districts", icon: MapPinned },
@@ -79,8 +101,10 @@ function navFor(role: Role): NavItem[] {
     items.push({ href: "/authority/audit", label: "Audit logs", icon: History });
   }
   if (role === "admin") {
-    items.push({ href: "/municipal", label: "Municipal work", icon: Lightbulb });
-    items.push({ href: "/patrol", label: "My tasks", icon: Activity });
+    items.push({ href: "/authority/data", label: "Admin Control", icon: Shield });
+    items.push({ href: "/authority/accounts", label: "Accounts & Units", icon: Users });
+    items.push({ href: "/authority/municipal", label: "Municipal work", icon: Lightbulb });
+    items.push({ href: "/authority/my-tasks", label: "My tasks", icon: Activity });
   }
 
   items.push(
@@ -139,6 +163,26 @@ const TITLES: Record<string, { title: string; description: string }> = {
   "/authority/audit": {
     title: "Audit logs",
     description: "Recent authority actions recorded in SurakshaSetu.",
+  },
+  "/authority/data": {
+    title: "Admin Control",
+    description: "Platform ops: analysis refresh, Postgres import, exports, demo reset, and mode status.",
+  },
+  "/authority/accounts": {
+    title: "Accounts & Units",
+    description: "Manage authority roles and patrol units for SurakshaSetu (in-app only).",
+  },
+  "/authority/notifications": {
+    title: "Notifications",
+    description: "In-app notices for reports, SOS, assignments, and infrastructure — not SMS or calls.",
+  },
+  "/authority/municipal": {
+    title: "Municipal work",
+    description: "Streetlight repair workflow for municipal officers. In-app status only.",
+  },
+  "/authority/my-tasks": {
+    title: "My tasks",
+    description: "In-app patrol tasks assigned to units. Not a radio dispatch confirmation.",
   },
   "/authority/settings": {
     title: "Settings",
@@ -273,11 +317,14 @@ function AuthorityShellInner({
               <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">SurakshaSetu Authority</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">SurakshaSetu Authority</p>
+                <LiveOpsBadge />
+              </div>
               <h1 className="truncate text-lg font-bold text-[var(--navy)] sm:text-xl">{meta.title}</h1>
             </div>
             <Link
-              href="/notifications"
+              href="/authority/notifications"
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--navy)] hover:bg-[var(--background)]"
               aria-label="Notifications"
             >
@@ -288,6 +335,7 @@ function AuthorityShellInner({
           <p className="border-t border-[var(--border)] px-4 py-2 text-xs text-[var(--muted)] sm:px-6">{meta.description}</p>
         </header>
         <main className="flex-1">{children}</main>
+        <OpsToastHost />
       </div>
     </div>
   );

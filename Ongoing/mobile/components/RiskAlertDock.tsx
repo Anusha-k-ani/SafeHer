@@ -42,9 +42,12 @@ async function sendAlert(): Promise<SosResult> {
       loc == null
         ? "Location was not shared."
         : "Device coordinates were attached when available.";
+    const assigned = res.alert.assigned_unit_id
+      ? "Nearest on-duty unit was assigned in-app (not live CAD)."
+      : "Waiting for an on-duty unit — open Notifications for updates.";
     return {
       ok: true,
-      text: `${res.alert.id} received. ${place} ${res.alert.user_message}`,
+      text: `${res.alert.id} · ${res.alert.status.replaceAll("_", " ")}. ${place} ${assigned} ${res.alert.user_message}`,
     };
   } catch (err) {
     return {

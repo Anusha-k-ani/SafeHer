@@ -57,9 +57,10 @@ export default async function HelpPage() {
       <section className="rounded-2xl border border-[var(--border)] bg-white p-4 shadow-sm">
         <h2 className="text-lg font-bold text-[var(--navy)]">Manage assigned work</h2>
         <p className="mt-2 text-sm text-[var(--muted)]">
-          Patrol officers use <Link className="font-semibold text-indigo-600" href="/patrol">Assignments</Link> for in-app tasks.
-          Supervisors can create assignments from <Link className="font-semibold text-indigo-600" href="/authority/patrol">Assignments</Link>.
-          Municipal officers use municipal work for streetlight follow-up.
+          Patrol officers use <Link className="font-semibold text-indigo-600" href="/authority/my-tasks">My tasks</Link> for in-app tasks.
+          Supervisors create assignments from <Link className="font-semibold text-indigo-600" href="/authority/patrol">Assignments</Link>.
+          Municipal officers use <Link className="font-semibold text-indigo-600" href="/authority/municipal">Municipal work</Link> for streetlight follow-up.
+          Notices stay in <Link className="font-semibold text-indigo-600" href="/authority/notifications">Notifications</Link>.
         </p>
       </section>
     </main>

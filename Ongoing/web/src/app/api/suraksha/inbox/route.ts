@@ -11,13 +11,13 @@ import {
 export async function GET(request: Request) {
   try {
     const user = await requireUser(request);
-    const notices = listNotices(user.id);
+    const notices = await listNotices(user.id);
     return json({
       ok: true,
       notices,
-      unread_count: unreadNoticeCount(user.id),
-      audit: listAudit(user.role),
-      overview: user.role === "public" || user.role === "patrol" ? null : overview(),
+      unread_count: await unreadNoticeCount(user.id),
+      audit: await listAudit(user.role),
+      overview: user.role === "public" || user.role === "patrol" ? null : await overview(),
     });
   } catch (error) {
     return fail(error, 401);
@@ -29,12 +29,12 @@ export async function PATCH(request: Request) {
     const user = await requireUser(request);
     const body = (await request.json()) as { action?: string; id?: string };
     if (body.action === "mark_all_read") {
-      return json({ ok: true, ...markAllNoticesRead(user.id), unread_count: 0 });
+      return json({ ok: true, ...(await markAllNoticesRead(user.id)), unread_count: 0 });
     }
     if (body.action === "mark_read" || body.id) {
       if (!body.id) throw new Error("id is required");
-      const notice = markNoticeRead(user.id, body.id);
-      return json({ ok: true, notice, unread_count: unreadNoticeCount(user.id) });
+      const notice = await markNoticeRead(user.id, body.id);
+      return json({ ok: true, notice, unread_count: await unreadNoticeCount(user.id) });
     }
     throw new Error("action must be mark_read or mark_all_read");
   } catch (error) {

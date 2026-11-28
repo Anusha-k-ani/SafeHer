@@ -11,7 +11,7 @@ const DEMO_PASSWORD = "suraksha-demo";
 
 export default function LoginScreen() {
   const { login } = useAuth();
-  const [kind, setKind] = useState<"user" | "authority">("user");
+  const [kind, setKind] = useState<"user" | "authority">("authority");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -43,8 +43,12 @@ export default function LoginScreen() {
         </View>
         <Animated.View entering={FadeInDown.duration(550)} style={styles.body}>
           <Card>
-            <Title>{kind === "user" ? "User Login" : "Authority Login"}</Title>
-            <Muted>Same accounts as the website.</Muted>
+            <Title>{kind === "user" ? "Citizen login (optional)" : "Patrol / officer login"}</Title>
+            <Muted>
+              {kind === "user"
+                ? "Citizens can use the app anonymously from Home. Sign in only if you already have an account."
+                : "Patrol and other authority accounts for the mobile/web console."}
+            </Muted>
             <View style={styles.toggle}>
               {(["user", "authority"] as const).map((item) => (
                 <Pressable
@@ -53,7 +57,7 @@ export default function LoginScreen() {
                   style={[styles.toggleBtn, kind === item && styles.toggleActive]}
                 >
                   <Text style={[styles.toggleText, kind === item && styles.toggleTextActive]}>
-                    {item === "user" ? "User" : "Authority"}
+                    {item === "user" ? "Citizen" : "Patrol"}
                   </Text>
                 </Pressable>
               ))}
@@ -84,14 +88,17 @@ export default function LoginScreen() {
               <Pressable style={styles.demoBtn} onPress={() => void signIn("citizen", DEMO_PASSWORD, "user")} disabled={loading}>
                 <Text style={styles.demoText}>Demo: citizen</Text>
               </Pressable>
-              <Pressable style={styles.demoBtn} onPress={() => void signIn("reviewer", DEMO_PASSWORD, "authority")} disabled={loading}>
-                <Text style={styles.demoText}>Demo: reviewer</Text>
+              <Pressable style={styles.demoBtn} onPress={() => void signIn("patrol", DEMO_PASSWORD, "authority")} disabled={loading}>
+                <Text style={styles.demoText}>Demo: patrol</Text>
               </Pressable>
             </View>
             <Muted>Local demo password is suraksha-demo.</Muted>
+            <Muted>
+              Prefer anonymity? <Link href="/" style={styles.link}>Continue without an account</Link>
+            </Muted>
             {kind === "user" ? (
               <Muted>
-                No account? <Link href="/(auth)/signup" style={styles.link}>Sign up</Link>
+                Optional account: <Link href="/(auth)/signup" style={styles.link}>Sign up</Link>
               </Muted>
             ) : null}
           </Card>

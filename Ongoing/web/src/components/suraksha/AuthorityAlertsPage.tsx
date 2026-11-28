@@ -64,10 +64,27 @@ export function AuthorityAlertsPage({ role }: { role: "supervisor" | "reviewer" 
           </p>
           {loading ? <p className="text-sm text-[var(--muted)]">Loading risk alerts…</p> : null}
           {!loading && riskAlerts.length === 0 ? (
-            <EmptyState
-              title="No risk alerts available"
-              body="No alerts are ready right now. That does not mean every area is safe."
-            />
+            <div className="space-y-3">
+              <EmptyState
+                title="No risk alerts available"
+                body="No alerts are ready right now. That does not mean every area is safe."
+              />
+              <p className="text-sm text-[var(--muted)]">
+                Refresh analysis from the{" "}
+                <Link href="/authority" className="font-semibold text-indigo-600">
+                  Dashboard
+                </Link>{" "}
+                or{" "}
+                <Link href="/authority/data" className="font-semibold text-indigo-600">
+                  Admin Control
+                </Link>
+                , then check{" "}
+                <Link href="/authority/intelligence" className="font-semibold text-indigo-600">
+                  Analytics
+                </Link>
+                .
+              </p>
+            </div>
           ) : null}
           {riskAlerts.map((alert) => (
             <article key={alert.alert_id} className="rounded-2xl border border-[var(--border)] bg-white p-4 shadow-sm">

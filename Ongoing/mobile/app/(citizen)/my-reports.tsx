@@ -3,6 +3,8 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, Vie
 import { useFocusEffect } from "expo-router";
 import { Card, EmptyState, LoadingBlock, Muted, Pill, Screen, Title } from "@/components/ui";
 import { RISK_DOCK_CLEARANCE_FLOATING } from "@/components/RiskAlertDock";
+import { useAuth } from "@/lib/auth";
+import { citizenRealtimeSpecs, useRealtimeOrPoll } from "@/lib/realtime";
 import { fetchLights, fetchMessages, fetchReports, sendMessage } from "@/lib/suraksha";
 import { formatLocation, type IncidentReport, type ReportMessage, type StreetlightReport } from "@/lib/types";
 import { colors, radii } from "@/constants/theme";
@@ -22,16 +24,19 @@ const STATUS_HELP: Record<IncidentReport["status"], string> = {
 };
 
 export default function MyReportsScreen() {
+  const { user } = useAuth();
   const [reports, setReports] = useState<IncidentReport[]>([]);
   const [lights, setLights] = useState<StreetlightReport[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ReportMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     setError("");
+    if (!quiet) setRefreshing(true);
     try {
       const [r, l] = await Promise.all([fetchReports(), fetchLights()]);
       setReports(r.reports);
@@ -40,6 +45,7 @@ export default function MyReportsScreen() {
       setError(err instanceof Error ? err.message : "Failed to load reports");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -48,6 +54,8 @@ export default function MyReportsScreen() {
       void load();
     }, [load]),
   );
+
+  useRealtimeOrPoll(user?.id ? citizenRealtimeSpecs(user.id) : [], () => void load(true));
 
   async function openThread(reportId: string) {
     if (openId === reportId) {
@@ -71,7 +79,7 @@ export default function MyReportsScreen() {
     <Screen style={{ padding: 0 }}>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: RISK_DOCK_CLEARANCE_FLOATING }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} />}
       >
         <Title>My reports</Title>
         <Muted>Only your own reports appear here. Pull down to refresh status updates.</Muted>

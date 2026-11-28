@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
 import path from "path";
 import { syncRiskAlertNoticesFromAnalysis } from "@/lib/suraksha/store";
+import { recordAnalysisRun } from "@/lib/suraksha/persist";
 
 export type RefreshState = {
   state: "idle" | "requested" | "running" | "completed" | "failed";
@@ -129,6 +130,8 @@ export function scheduleAnalysis(): RefreshState {
     pid: child.pid || null,
   };
   saveRefresh(started);
+  const runId = `run-${Date.now()}`;
+  void recordAnalysisRun({ id: runId, status: "running", started_at: started.started_at, note: "Module1 pipeline" });
   let stderr = "";
   child.stderr?.on("data", (chunk) => {
     stderr += String(chunk);
@@ -147,10 +150,17 @@ export function scheduleAnalysis(): RefreshState {
         pid: null,
       });
       try {
-        syncRiskAlertNoticesFromAnalysis();
+        void syncRiskAlertNoticesFromAnalysis();
       } catch {
         /* notices are best-effort after successful analysis */
       }
+      void recordAnalysisRun({
+        id: runId,
+        status: "completed",
+        started_at: started.started_at,
+        finished_at: new Date().toISOString(),
+        note: "Module1 pipeline",
+      });
     } else {
       saveRefresh({
         ...readRefresh(),
@@ -158,6 +168,13 @@ export function scheduleAnalysis(): RefreshState {
         finished_at: new Date().toISOString(),
         error: (stderr.trim() || `pipeline exited ${code}`).slice(0, 400),
         pid: null,
+      });
+      void recordAnalysisRun({
+        id: runId,
+        status: "failed",
+        started_at: started.started_at,
+        finished_at: new Date().toISOString(),
+        note: (stderr.trim() || `pipeline exited ${code}`).slice(0, 200),
       });
     }
     if (queued) {

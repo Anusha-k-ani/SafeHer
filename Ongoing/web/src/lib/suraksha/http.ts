@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { createSupabaseServer, supabaseConfigured } from "@/lib/supabase-server";
 import {
@@ -30,9 +31,51 @@ export async function requireUser(request: Request): Promise<Session> {
   return session;
 }
 
+function demoAuthAllowed() {
+  // Explicit off only. Demo usernames (admin/patrol/…) must work on Vercel for booth + QA.
+  if (process.env.SURAKSHA_DEMO_AUTH === "0") return false;
+  return true;
+}
+
+/** Anonymous citizen session — no email, no password, no profile. */
+export async function guestLoginResponse(guestId?: string | null) {
+  const raw = (guestId || "").trim();
+  const id = /^u-anon-[a-z0-9-]{8,64}$/i.test(raw) ? raw : `u-anon-${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const username = `anon-${id.slice(-8)}`;
+  const local = {
+    id,
+    name: "Anonymous",
+    role: "public" as const,
+    username,
+    home: homeFor("public"),
+  };
+  const token = issueLocalSession(local);
+  const res = json({
+    ok: true,
+    role: local.role,
+    name: local.name,
+    username: local.username,
+    home: local.home,
+    access_token: token,
+    guest: true,
+    guest_id: id,
+    expires_in: 12 * 60 * 60,
+  });
+  res.cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 12 * 60 * 60,
+  });
+  return res;
+}
+
+const DEMO_HINT =
+  "Unknown username or password. Demo accounts: citizen, anu, supervisor, reviewer, patrol, municipal, admin — password suraksha-demo.";
+
 export async function loginResponse(emailOrUsername: string, password: string) {
-  // Local demo accounts remain available for viva / offline demos even when Supabase is configured.
-  const local = authenticateLocal(emailOrUsername, password);
+  const local = demoAuthAllowed() ? authenticateLocal(emailOrUsername, password) : null;
   if (local) {
     const token = issueLocalSession(local);
     // access_token is required by the mobile app (Bearer). Cookie is for the web UI.
@@ -55,15 +98,18 @@ export async function loginResponse(emailOrUsername: string, password: string) {
     return res;
   }
 
+  const key = emailOrUsername.trim().toLowerCase();
+  // Username-shaped logins never hit Supabase — avoid the misleading "email/password" copy.
+  if (!key.includes("@")) {
+    return json({ ok: false, error: DEMO_HINT }, 401);
+  }
+
   if (!supabaseConfigured()) {
-    return json({
-      ok: false,
-      error: "Unknown username or password. Local demo accounts: citizen, supervisor, reviewer, patrol, municipal, admin.",
-    }, 401);
+    return json({ ok: false, error: DEMO_HINT }, 401);
   }
 
   const client = createSupabaseServer();
-  const { data, error } = await client.auth.signInWithPassword({ email: emailOrUsername.trim().toLowerCase(), password });
+  const { data, error } = await client.auth.signInWithPassword({ email: key, password });
   if (error || !data.session || !data.user) return json({ ok: false, error: "Email or password is incorrect." }, 401);
   const { data: profile, error: profileError } = await client.from("profiles")
     .select("display_name, role, username").eq("id", data.user.id).single();

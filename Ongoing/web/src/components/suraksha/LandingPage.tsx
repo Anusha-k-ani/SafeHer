@@ -5,19 +5,19 @@ const STEPS = [
     n: "01",
     title: "Citizens report",
     body: "File an incident or streetlight concern. Your private reports stay on your account until a reviewer acts.",
-    image: "/brand/scenes/incident-street.jpg",
+    image: "/brand/actions/report.jpg",
   },
   {
     n: "02",
     title: "Authorities respond",
     body: "Supervisors and reviewers see pending reports and emergency alerts, then update status for citizens.",
-    image: "/brand/characters/safety-guardian.jpg",
+    image: "/brand/actions/alert.jpg",
   },
   {
     n: "03",
     title: "Safety insight stays honest",
     body: "Safety hotspots come from verified reports. Sample records are clearly labelled. A place with no reports is not called safe.",
-    image: "/brand/scenes/safe-street.jpg",
+    image: "/brand/actions/map.jpg",
   },
 ];
 
@@ -26,12 +26,17 @@ export function LandingPage() {
     <div className="landing-shell grain">
       <section className="landing-hero px-4 pb-16 pt-28 sm:px-8 sm:pb-20">
         <img
-          src="/brand/scenes/safe-street.jpg"
-          alt="Public street atmosphere for SurakshaSetu"
+          src="/brand/actions/map.jpg"
+          alt=""
           className="landing-hero-media"
         />
         <div className="landing-hero-scrim" />
         <div className="mx-auto w-full max-w-6xl">
+          <img
+            src="/brand/logo-light.svg"
+            alt=""
+            className="fade-up mb-4 h-10 w-auto opacity-90 sm:h-12"
+          />
           <p className="fade-up text-xs font-bold uppercase tracking-[0.28em] text-teal-300 sm:text-sm">
             Safe Spaces · Stronger Communities
           </p>
@@ -110,8 +115,8 @@ export function LandingPage() {
           <p className="mt-3 max-w-2xl text-white/70">Short walkthroughs for citizens and authorities.</p>
           <div className="mt-10 grid gap-8 lg:grid-cols-2">
             {[
-              ["Citizen demo", "/demo/citizen-demo.mp4", "/brand/scenes/incident-street.jpg"],
-              ["Authority demo", "/demo/authority-demo.mp4", "/brand/characters/safety-guardian.jpg"],
+              ["Citizen demo", "/demo/citizen-demo.mp4", "/brand/actions/report.jpg"],
+              ["Authority demo", "/demo/authority-demo.mp4", "/brand/actions/map.jpg"],
             ].map(([title, src, poster]) => (
               <article key={src} className="overflow-hidden rounded-[1.75rem] border border-white/10 bg-black/40 shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
                 <div className="flex items-center justify-between px-5 py-4">
@@ -130,7 +135,7 @@ export function LandingPage() {
       </section>
 
       <section className="relative overflow-hidden">
-        <img src="/brand/scenes/help-resources.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />
+        <img src="/brand/actions/reports.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#071524] via-[#071524]/90 to-[#071524]/55" />
         <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-8 lg:grid-cols-2 lg:items-center">
           <div>

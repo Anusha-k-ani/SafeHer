@@ -50,9 +50,20 @@ export default async function QualityPage() {
         Sources are labelled. A place with no reports is not treated as safe. District crime totals are not converted into street pins.
       </p>
       {!summary && (
-        <p className="text-sm text-[#B42318]">
-          Safety summary is not available yet. Use Update safety information on Overview, then return here.
-        </p>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">Safety summary is not available yet</p>
+          <p className="mt-1">
+            That does not mean areas are safe. Use{" "}
+            <a className="font-semibold underline" href="/authority">
+              Dashboard → Update safety information
+            </a>{" "}
+            or{" "}
+            <a className="font-semibold underline" href="/authority/data">
+              Admin Control
+            </a>
+            , then return here.
+          </p>
+        </div>
       )}
       {summary && (
         <dl className="grid gap-3 sm:grid-cols-2">

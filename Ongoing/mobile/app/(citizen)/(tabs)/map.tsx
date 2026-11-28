@@ -5,7 +5,7 @@ import { colors } from "@/constants/theme";
 export default function CitizenMap() {
   return (
     <View style={styles.root}>
-      <SurakshaMap title="Safety map" includeOps={false} />
+      <SurakshaMap title="Safety map" includeOps={false} includeHotspots />
     </View>
   );
 }

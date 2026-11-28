@@ -106,41 +106,76 @@ def _load_json(path: Path, default):
     return default if data is None else data
 
 
+def _map_ops_row(raw: dict, source: str) -> dict:
+    loc = raw.get("location") or {}
+    if isinstance(loc, str):
+        try:
+            loc = json.loads(loc)
+        except json.JSONDecodeError:
+            loc = {}
+    verification = raw.get("status") or "submitted"
+    if verification == "verified":
+        status = "approved"
+    elif verification == "flagged":
+        status = "rejected"
+    else:
+        status = "pending"
+    category = raw.get("category") or ""
+    return {
+        "id": raw.get("id"),
+        "lat": loc.get("latitude"),
+        "lon": loc.get("longitude"),
+        "district": loc.get("district"),
+        "area": loc.get("district"),
+        "created_at": raw.get("occurred_at") or raw.get("created_at"),
+        "occurred_at": raw.get("occurred_at"),
+        "incident_type": CATEGORY_TO_TYPE.get(category, "other"),
+        "status": status,
+        "verification_status": verification,
+        "is_synthetic": False,
+        "source": source,
+        "harassment_reported": category not in {"Other incident", "Not sure", ""},
+        "is_safe": False,
+    }
+
+
+def _from_postgres_incidents() -> list[dict]:
+    """Prefer verified incidents from Supabase Postgres when service credentials exist."""
+    url = (os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").rstrip("/")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or ""
+    if not url or not key:
+        return []
+    try:
+        import urllib.error
+        import urllib.request
+
+        req = urllib.request.Request(
+            f"{url}/rest/v1/incidents?select=id,category,status,occurred_at,created_at,location&order=created_at.desc&limit=5000",
+            headers={
+                "apikey": key,
+                "Authorization": f"Bearer {key}",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(rows, list):
+            return []
+        return [_map_ops_row(r, "postgres-incidents") for r in rows]
+    except Exception as exc:  # noqa: BLE001 — fall back to file store
+        print(f"[pipeline] postgres incidents unavailable: {exc}")
+        return []
+
+
 def _from_suraksha_store() -> list[dict]:
     """Operational web reports. Only verified rows become hotspot inputs."""
+    pg = _from_postgres_incidents()
+    if pg:
+        return pg
     pack = _load_json(SURAKSHA_STORE, {})
     if not isinstance(pack, dict):
         return []
-    out = []
-    for raw in pack.get("reports") or []:
-        loc = raw.get("location") or {}
-        verification = raw.get("status") or "submitted"
-        if verification == "verified":
-            status = "approved"
-        elif verification == "flagged":
-            status = "rejected"
-        else:
-            status = "pending"
-        out.append(
-            {
-                "id": raw.get("id"),
-                "lat": loc.get("latitude"),
-                "lon": loc.get("longitude"),
-                "district": loc.get("district"),
-                "area": loc.get("district"),
-                "created_at": raw.get("occurred_at") or raw.get("created_at"),
-                "occurred_at": raw.get("occurred_at"),
-                "incident_type": CATEGORY_TO_TYPE.get(raw.get("category") or "", "other"),
-                "status": status,
-                "verification_status": verification,
-                "is_synthetic": False,
-                "source": "suraksha-store",
-                "harassment_reported": (raw.get("category") or "")
-                not in {"Other incident", "Not sure", ""},
-                "is_safe": False,
-            }
-        )
-    return out
+    return [_map_ops_row(raw, "suraksha-store") for raw in (pack.get("reports") or [])]
 
 
 def ingest() -> dict:
@@ -899,7 +934,7 @@ def _execute(*, write_dashboard: bool = True) -> dict:
         "min_reports_per_hotspot": MIN_HOTSPOT,
         "coverage": "Karnataka — 30 districts",
         "honesty": {
-            "reports": "Hotspots use approved/verified rows with coordinates. reports.json is labelled synthetic demo. suraksha-store verified rows are operational. Unverified store rows are not clustered. live_reports.json is a legacy dump and is not auto-approved.",
+            "reports": "Hotspots use approved/verified rows with coordinates. reports.json is labelled synthetic demo. Postgres incidents (or suraksha-store fallback) verified rows are operational. Unverified rows are not clustered. live_reports.json is a legacy dump and is not auto-approved.",
             "hotspots": "Spatial concentration of unsafe/incident-like reports on a ~1 km grid. Not crime prediction.",
             "osm": "Real Karnataka OSM streets (Overpass extract): 9-factor infrastructure proxy per street (lighting, CCTV, police, hospital, bus, road, crowd/night/commercial proxies). Not a crime rate.",
             "crime_overlay": crime.get("note")

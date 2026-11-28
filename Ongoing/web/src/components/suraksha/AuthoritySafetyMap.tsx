@@ -7,6 +7,15 @@ import { LocateFixed, Layers } from "lucide-react";
 import { formatLocation } from "@/lib/suraksha/domain";
 import { RISK_COLOR, type AnalysisHotspot } from "@/lib/analysis";
 import { EmptyState } from "@/components/suraksha/design/EmptyState";
+import { useOpsRealtime } from "@/hooks/useOpsRealtime";
+
+type PatrolUnitPin = {
+  id: string;
+  name: string;
+  availability: string;
+  last_latitude?: number | null;
+  last_longitude?: number | null;
+};
 
 type Report = {
   id: string;
@@ -28,6 +37,7 @@ type SosAlert = {
   id: string;
   status: string;
   user_message?: string;
+  assigned_unit_id?: string | null;
   location: { latitude?: number | null; longitude?: number | null };
 };
 
@@ -59,12 +69,15 @@ export function AuthoritySafetyMap() {
     heat: L.LayerGroup;
     sos: L.LayerGroup;
     lights: L.LayerGroup;
+    units: L.LayerGroup;
   } | null>(null);
 
   const [reports, setReports] = useState<Report[]>([]);
   const [sos, setSos] = useState<SosAlert[]>([]);
   const [lights, setLights] = useState<Light[]>([]);
+  const [units, setUnits] = useState<PatrolUnitPin[]>([]);
   const [hotspots, setHotspots] = useState<AnalysisHotspot[]>([]);
+  const [analysisAt, setAnalysisAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Selection>(null);
@@ -73,57 +86,63 @@ export function AuthoritySafetyMap() {
   const [showVerifiedOnly, setShowVerifiedOnly] = useState(false);
   const [showHotspots, setShowHotspots] = useState(true);
   const [showHeat, setShowHeat] = useState(true);
-  const [showSos, setShowSos] = useState(false);
+  const [showSos, setShowSos] = useState(true);
   const [showLights, setShowLights] = useState(false);
+  const [showUnits, setShowUnits] = useState(true);
   const [category, setCategory] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const [rRes, sRes, lRes, hRes] = await Promise.all([
-          fetch("/api/suraksha/reports", { cache: "no-store" }),
-          fetch("/api/suraksha/sos", { cache: "no-store" }),
-          fetch("/api/suraksha/lights", { cache: "no-store" }),
-          fetch("/api/suraksha/analysis/hotspots", { cache: "no-store" }),
-        ]);
-        if (!alive) return;
-        if (rRes.ok) {
-          const d = await rRes.json();
-          setReports(Array.isArray(d.reports) ? d.reports : []);
-        }
-        if (sRes.ok) {
-          const d = await sRes.json();
-          setSos(Array.isArray(d.alerts) ? d.alerts : []);
-        } else {
-          setSos([]);
-        }
-        if (lRes.ok) {
-          const d = await lRes.json();
-          setLights(Array.isArray(d.lights) ? d.lights : []);
-        } else {
-          setLights([]);
-        }
-        if (hRes.ok) {
-          const d = await hRes.json();
-          setHotspots(Array.isArray(d) ? d : []);
-        } else {
-          setHotspots([]);
-        }
-      } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "The map could not be loaded. Please try again.");
-      } finally {
-        if (alive) setLoading(false);
+  async function loadOps(quiet = false) {
+    if (!quiet) setLoading(true);
+    setError("");
+    try {
+      const [rRes, sRes, lRes, tRes, hRes, sumRes] = await Promise.all([
+        fetch("/api/suraksha/reports", { cache: "no-store" }),
+        fetch("/api/suraksha/sos", { cache: "no-store" }),
+        fetch("/api/suraksha/lights", { cache: "no-store" }),
+        fetch("/api/suraksha/tasks", { cache: "no-store" }),
+        fetch("/api/suraksha/analysis/hotspots", { cache: "no-store" }),
+        fetch("/api/suraksha/analysis/summary", { cache: "no-store" }),
+      ]);
+      if (rRes.ok) {
+        const d = await rRes.json();
+        setReports(Array.isArray(d.reports) ? d.reports : []);
       }
-    })();
-    return () => {
-      alive = false;
-    };
+      if (sRes.ok) {
+        const d = await sRes.json();
+        setSos(Array.isArray(d.alerts) ? d.alerts : []);
+      } else setSos([]);
+      if (lRes.ok) {
+        const d = await lRes.json();
+        setLights(Array.isArray(d.lights) ? d.lights : []);
+      } else setLights([]);
+      if (tRes.ok) {
+        const d = await tRes.json();
+        setUnits(Array.isArray(d.units) ? d.units : []);
+      } else setUnits([]);
+      if (hRes.ok) {
+        const d = await hRes.json();
+        setHotspots(Array.isArray(d) ? d : []);
+      } else setHotspots([]);
+      if (sumRes.ok) {
+        const d = await sumRes.json();
+        setAnalysisAt(d.generated_at || d.summary?.generated_at || null);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The map could not be loaded. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadOps();
   }, []);
+
+  useOpsRealtime(["incidents", "sos_events", "patrol_tasks", "infrastructure_reports"], () => {
+    void loadOps(true);
+  }, 10_000);
 
   const categories = useMemo(
     () => [...new Set(reports.map((r) => r.category).filter(Boolean))].sort(),
@@ -158,9 +177,18 @@ export function AuthoritySafetyMap() {
     const verified = L.layerGroup().addTo(map);
     const hotspotsLayer = L.layerGroup().addTo(map);
     const heat = L.layerGroup().addTo(map);
-    const sosLayer = L.layerGroup();
+    const sosLayer = L.layerGroup().addTo(map);
     const lightsLayer = L.layerGroup();
-    layersRef.current = { incidents, verified, hotspots: hotspotsLayer, heat, sos: sosLayer, lights: lightsLayer };
+    const unitsLayer = L.layerGroup().addTo(map);
+    layersRef.current = {
+      incidents,
+      verified,
+      hotspots: hotspotsLayer,
+      heat,
+      sos: sosLayer,
+      lights: lightsLayer,
+      units: unitsLayer,
+    };
     mapRef.current = map;
     setTimeout(() => map.invalidateSize(), 80);
     return () => {
@@ -181,6 +209,7 @@ export function AuthoritySafetyMap() {
     layers.heat.clearLayers();
     layers.sos.clearLayers();
     layers.lights.clearLayers();
+    layers.units.clearLayers();
 
     if (showAllIncidents || showVerifiedOnly) {
       for (const r of filteredReports) {
@@ -237,7 +266,9 @@ export function AuthoritySafetyMap() {
       map.addLayer(layers.sos);
       for (const a of sos) {
         if (!hasCoords(a.location)) continue;
-        const m = L.circleMarker([Number(a.location.latitude), Number(a.location.longitude)], {
+        const sosLat = Number(a.location.latitude);
+        const sosLon = Number(a.location.longitude);
+        const m = L.circleMarker([sosLat, sosLon], {
           radius: 8,
           color: "#fff",
           weight: 2,
@@ -247,6 +278,16 @@ export function AuthoritySafetyMap() {
         m.bindPopup(`<strong>Emergency report</strong><br/>${escapeHtml(a.id)} · ${escapeHtml(a.status)}`);
         m.on("click", () => setSelected({ kind: "sos", item: a }));
         layers.sos.addLayer(m);
+        const unit = a.assigned_unit_id ? units.find((u) => u.id === a.assigned_unit_id) : null;
+        if (unit?.last_latitude != null && unit?.last_longitude != null) {
+          L.polyline(
+            [
+              [Number(unit.last_latitude), Number(unit.last_longitude)],
+              [sosLat, sosLon],
+            ],
+            { color: "#0F766E", weight: 2, dashArray: "6 8", opacity: 0.85 },
+          ).addTo(layers.sos);
+        }
       }
     } else {
       map.removeLayer(layers.sos);
@@ -271,6 +312,24 @@ export function AuthoritySafetyMap() {
       map.removeLayer(layers.lights);
     }
 
+    if (showUnits) {
+      map.addLayer(layers.units);
+      for (const unit of units) {
+        if (unit.last_latitude == null || unit.last_longitude == null) continue;
+        const m = L.circleMarker([Number(unit.last_latitude), Number(unit.last_longitude)], {
+          radius: 8,
+          color: "#fff",
+          weight: 2,
+          fillColor: unit.availability === "available" ? "#0F766E" : "#64748B",
+          fillOpacity: 0.95,
+        });
+        m.bindPopup(`<strong>${escapeHtml(unit.name)}</strong><br/>${escapeHtml(unit.availability)} · last known`);
+        layers.units.addLayer(m);
+      }
+    } else {
+      map.removeLayer(layers.units);
+    }
+
     const bounds: L.LatLngExpression[] = [];
     filteredReports.forEach((r) => bounds.push([Number(r.location.latitude), Number(r.location.longitude)]));
     if (showHotspots || showHeat) hotspots.forEach((h) => bounds.push([h.latitude, h.longitude]));
@@ -281,18 +340,21 @@ export function AuthoritySafetyMap() {
     hotspots,
     sos,
     lights,
+    units,
     showAllIncidents,
     showVerifiedOnly,
     showHotspots,
     showHeat,
     showSos,
     showLights,
+    showUnits,
   ]);
 
   const pinCount =
     (showAllIncidents || showVerifiedOnly ? filteredReports.length : 0) +
     (showHotspots ? hotspots.length : 0) +
     (showSos ? sos.filter((a) => hasCoords(a.location)).length : 0) +
+    (showUnits ? units.filter((u) => u.last_latitude != null && u.last_longitude != null).length : 0) +
     (showLights ? lights.filter((l) => hasCoords(l.location)).length : 0);
 
   return (
@@ -308,6 +370,7 @@ export function AuthoritySafetyMap() {
           <LayerToggle label="Safety hotspots" checked={showHotspots} onChange={setShowHotspots} />
           <LayerToggle label="Risk intensity" checked={showHeat} onChange={setShowHeat} />
           <LayerToggle label="Emergency reports" checked={showSos} onChange={setShowSos} />
+          <LayerToggle label="Patrol units (last known)" checked={showUnits} onChange={setShowUnits} />
           <LayerToggle label="Streetlights" checked={showLights} onChange={setShowLights} />
 
           <div className="space-y-2 border-t border-[var(--border)] pt-4">
@@ -337,7 +400,12 @@ export function AuthoritySafetyMap() {
 
           <div className="rounded-xl bg-[var(--background)] p-3 text-xs text-[var(--muted)]">
             Showing <strong className="text-[var(--navy)]">{pinCount}</strong> map markers from current records.
-            Police stations and hospitals are not available as map layers.
+            Dashed teal lines link SOS points to the assigned unit’s last-known position (in-app nearest assign).
+            {analysisAt ? (
+              <span className="mt-1 block text-[var(--navy)]">Hotspot layers updated: {new Date(analysisAt).toLocaleString("en-IN")}</span>
+            ) : (
+              <span className="mt-1 block">Hotspot freshness unknown — run analysis refresh from the dashboard.</span>
+            )}
           </div>
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
         </div>
@@ -353,6 +421,7 @@ export function AuthoritySafetyMap() {
           <p><span className="mr-1 inline-block h-2 w-2 rounded-full bg-indigo-600" />Reported incident</p>
           <p><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-600" />Verified incident</p>
           <p><span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-600" />Hotspot / emergency</p>
+          <p><span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-700" />Patrol last known</p>
           <p><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />Streetlight</p>
         </div>
         <button

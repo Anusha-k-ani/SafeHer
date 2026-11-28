@@ -4,7 +4,7 @@ import { colors } from "@/constants/theme";
 
 export default function PatrolLayout() {
   return (
-    <RoleGate allow={["patrol", "admin", "supervisor"]}>
+    <RoleGate allow={["patrol"]}>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.brandDark },

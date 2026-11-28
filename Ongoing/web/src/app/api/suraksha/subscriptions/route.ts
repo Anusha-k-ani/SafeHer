@@ -7,7 +7,7 @@ export async function GET(request: Request) {
     if (user.role !== "public" && user.role !== "admin") {
       throw new Error("Risk Alert subscriptions are for citizen accounts.");
     }
-    return json({ ok: true, subscriptions: listRiskSubscriptions(user.id) });
+    return json({ ok: true, subscriptions: await listRiskSubscriptions(user.id) });
   } catch (error) {
     return fail(error, 401);
   }
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     }
     const body = (await request.json()) as { area?: string };
     if (!body.area) throw new Error("area is required");
-    return json({ ok: true, subscription: upsertRiskSubscription(user.id, body.area) });
+    return json({ ok: true, subscription: await upsertRiskSubscription(user.id, body.area) });
   } catch (error) {
     return fail(error, 400);
   }
@@ -32,7 +32,7 @@ export async function DELETE(request: Request) {
     const user = await requireUser(request);
     const id = new URL(request.url).searchParams.get("id");
     if (!id) throw new Error("id is required");
-    return json(removeRiskSubscription(user.id, id));
+    return json(await removeRiskSubscription(user.id, id));
   } catch (error) {
     return fail(error, 400);
   }

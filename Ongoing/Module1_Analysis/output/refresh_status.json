@@ -1,10 +1,10 @@
 {
-  "state": "completed",
-  "requested_at": "2026-11-28T17:27:02.160Z",
-  "started_at": "2026-11-28T17:27:02.208787+00:00",
-  "finished_at": "2026-11-28T17:27:02.807Z",
+  "state": "failed",
+  "requested_at": "2026-11-28T22:30:39.454Z",
+  "started_at": "2026-11-28T22:30:39.492Z",
+  "finished_at": "2026-11-28T22:30:39.616Z",
   "last_success_at": "2026-11-28T17:27:02.731823+00:00",
   "generated_at": "2026-11-28T17:27:02.731823+00:00",
-  "error": null,
+  "error": "Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.",
   "pid": null
 }

@@ -2,17 +2,16 @@
 const cases = {
   public: "/(citizen)/(tabs)",
   patrol: "/(patrol)",
-  municipal: "/(municipal)",
-  admin: "/(authority)/(tabs)",
-  supervisor: "/(authority)/(tabs)",
-  reviewer: "/(authority)/(tabs)",
+  municipal: "/web-admin",
+  admin: "/web-admin",
+  supervisor: "/web-admin",
+  reviewer: "/web-admin",
 };
 
 function homeFor(role) {
   if (role === "public") return "/(citizen)/(tabs)";
   if (role === "patrol") return "/(patrol)";
-  if (role === "municipal") return "/(municipal)";
-  return "/(authority)/(tabs)";
+  return "/web-admin";
 }
 
 for (const [role, expected] of Object.entries(cases)) {

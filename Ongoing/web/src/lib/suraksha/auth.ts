@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { createSupabaseServer, supabaseConfigured } from "@/lib/supabase-server";
-import { DEMO_USERS, homeFor, type Role } from "./domain";
+import { applyLocalSessionOverrides, resolveDemoUser } from "./accounts";
+import { DEMO_USERS, type Role } from "./domain";
 
 export const SESSION_COOKIE = "sb-access-token";
 export const REFRESH_COOKIE = "sb-refresh-token";
@@ -38,7 +39,13 @@ function sessionFromLocalToken(value: string): Session | null {
       id: string; name: string; role: Role; username: string; exp: number;
     };
     if (!session.exp || session.exp < Date.now() || !ROLES.includes(session.role)) return null;
-    return { id: session.id, name: session.name, role: session.role, username: session.username, accessToken: value };
+    return applyLocalSessionOverrides({
+      id: session.id,
+      name: session.name,
+      role: session.role,
+      username: session.username,
+      accessToken: value,
+    });
   } catch {
     return null;
   }
@@ -48,7 +55,7 @@ export function authenticateLocal(usernameOrEmail: string, password: string) {
   const key = usernameOrEmail.trim().toLowerCase();
   const user = DEMO_USERS.find((u) => u.username === key || `${u.username}@local.test` === key);
   if (!user || user.password !== password) return null;
-  return { id: user.id, name: user.name, role: user.role, username: user.username, home: homeFor(user.role) };
+  return resolveDemoUser(user);
 }
 
 export function tokensFromRequest(request: Request): { accessToken: string | null; refreshToken: string | null } {
@@ -66,6 +73,8 @@ export function tokensFromRequest(request: Request): { accessToken: string | nul
 
 export async function sessionFromTokens(accessToken: string | null | undefined): Promise<Session | null> {
   if (!accessToken) return null;
+  // Always accept valid HMAC local sessions (anonymous guests + demo accounts).
+  // Demo *password* login stays gated separately; forged tokens still fail the MAC check.
   const local = sessionFromLocalToken(accessToken);
   if (local) return local;
   if (!supabaseConfigured()) return null;

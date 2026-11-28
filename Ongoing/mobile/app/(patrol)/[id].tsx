@@ -1,11 +1,21 @@
 import { useCallback, useState } from "react";
+import { patrolRealtimeSpecs, useRealtimeOrPoll } from "@/lib/realtime";
 import { Alert } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button, Card, ErrorText, LoadingBlock, Muted, Pill, Screen, Title } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { fetchTasks, patchTask } from "@/lib/suraksha";
-import type { PatrolTask } from "@/lib/types";
+import { nextTaskStatuses, type PatrolTask } from "@/lib/types";
 import { openMapsAt } from "@/lib/helplines";
+
+const PATROL_ACTION_LABEL: Partial<Record<PatrolTask["status"], string>> = {
+  acknowledged: "Acknowledge",
+  responding: "Responding",
+  arrived: "Arrived",
+  completed: "Complete",
+  declined: "Decline",
+  unavailable: "Unavailable",
+};
 
 export default function PatrolTaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +41,8 @@ export default function PatrolTaskDetail() {
       void load();
     }, [load]),
   );
+
+  useRealtimeOrPoll(patrolRealtimeSpecs(), () => void load());
 
   async function setStatus(status: PatrolTask["status"]) {
     if (!id) return;
@@ -67,10 +79,16 @@ export default function PatrolTaskDetail() {
             onPress={() => void openMapsAt(Number(task.latitude), Number(task.longitude))}
           />
         ) : null}
-        <Button label="Acknowledge" onPress={() => void setStatus("acknowledged")} />
-        <Button label="Responding" variant="secondary" onPress={() => void setStatus("responding")} />
-        <Button label="Arrived" onPress={() => void setStatus("arrived")} />
-        <Button label="Complete" onPress={() => void setStatus("completed")} />
+        {nextTaskStatuses(task.status)
+          .filter((status) => PATROL_ACTION_LABEL[status])
+          .map((status) => (
+            <Button
+              key={status}
+              label={PATROL_ACTION_LABEL[status] || status}
+              variant={status === "completed" ? "primary" : "secondary"}
+              onPress={() => void setStatus(status)}
+            />
+          ))}
       </Card>
     </Screen>
   );

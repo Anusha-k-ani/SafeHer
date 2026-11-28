@@ -6,6 +6,7 @@ import { LoadingBlock, Muted, Pill, Screen } from "@/components/ui";
 import { ActionTile } from "@/components/ActionTile";
 import { RISK_DOCK_CLEARANCE } from "@/components/RiskAlertDock";
 import { useAuth } from "@/lib/auth";
+import { citizenRealtimeSpecs, useRealtimeOrPoll } from "@/lib/realtime";
 import { fetchInbox, fetchReports } from "@/lib/suraksha";
 import { formatLocation, type IncidentReport, type Notice } from "@/lib/types";
 import { colors, radii, shadow } from "@/constants/theme";
@@ -13,12 +14,14 @@ import { colors, radii, shadow } from "@/constants/theme";
 export default function CitizenHome() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [reports, setReports] = useState<IncidentReport[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     setError("");
+    if (!quiet) setRefreshing(true);
     try {
       const [reportsRes, inboxRes] = await Promise.all([fetchReports(), fetchInbox()]);
       setReports(reportsRes.reports.slice(0, 4));
@@ -27,6 +30,7 @@ export default function CitizenHome() {
       setError(err instanceof Error ? err.message : "Could not load home");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -36,6 +40,8 @@ export default function CitizenHome() {
     }, [load]),
   );
 
+  useRealtimeOrPoll(user?.id ? citizenRealtimeSpecs(user.id) : [], () => void load(true));
+
   if (loading) return <LoadingBlock />;
 
   const firstName = (user?.name || "there").split(" ")[0];
@@ -44,7 +50,7 @@ export default function CitizenHome() {
     <Screen style={styles.screen}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: RISK_DOCK_CLEARANCE + 20 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.brand} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.brand} />}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerCard}>
@@ -53,7 +59,7 @@ export default function CitizenHome() {
             <Text style={styles.hello}>Hi, {firstName}</Text>
             <Text style={styles.sub}>Stay informed. Report concerns. Get help when you need it.</Text>
           </View>
-          <Pressable style={styles.avatar} onPress={() => router.push("/(citizen)/profile")} accessibilityLabel="Open profile">
+          <Pressable style={styles.avatar} onPress={() => router.push("/(citizen)/(tabs)/profile")} accessibilityLabel="Open profile">
             <Text style={styles.avatarText}>{(firstName[0] || "A").toUpperCase()}</Text>
           </Pressable>
         </View>

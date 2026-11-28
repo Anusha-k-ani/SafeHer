@@ -4,7 +4,7 @@ import { advanceTask, createTask, listTasks, listUnits, reassignTask, setUnitAva
 export async function GET(request: Request) {
   try {
     const user = await requireUser(request);
-    return json({ ok: true, tasks: listTasks(user.role, user.id), units: user.role === "public" ? [] : listUnits() });
+    return json({ ok: true, tasks: await listTasks(user.role, user.id), units: user.role === "public" ? [] : await listUnits() });
   } catch (error) {
     return fail(error, 401);
   }
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     if (!body.type || !body.unit_id) throw new Error("type and unit_id are required");
     return json({
       ok: true,
-      task: createTask(user, {
+      task: await createTask(user, {
         type: body.type,
         unit_id: body.unit_id,
         instruction: body.instruction || "",
@@ -35,16 +35,28 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const user = await requireUser(request);
-    const body = (await request.json()) as { id?: string; action?: string; status?: PatrolTask["status"]; unit_id?: string; note?: string; availability?: PatrolUnit["availability"] };
+    const body = (await request.json()) as {
+      id?: string;
+      action?: string;
+      status?: PatrolTask["status"];
+      unit_id?: string;
+      note?: string;
+      availability?: PatrolUnit["availability"];
+      lat?: number | null;
+      lon?: number | null;
+    };
     if (body.action === "availability" && body.unit_id && body.availability) {
-      return json({ ok: true, unit: setUnitAvailability(user, body.unit_id, body.availability) });
+      return json({
+        ok: true,
+        unit: await setUnitAvailability(user, body.unit_id, body.availability, { lat: body.lat, lon: body.lon }),
+      });
     }
     if (!body.id) throw new Error("id is required");
     if (body.action === "reassign" && body.unit_id) {
-      return json({ ok: true, task: reassignTask(user, body.id, body.unit_id) });
+      return json({ ok: true, task: await reassignTask(user, body.id, body.unit_id) });
     }
     if (!body.status) throw new Error("status is required");
-    return json({ ok: true, task: advanceTask(user, body.id, body.status, body.note || "") });
+    return json({ ok: true, task: await advanceTask(user, body.id, body.status, body.note || "") });
   } catch (error) {
     return fail(error, 401);
   }

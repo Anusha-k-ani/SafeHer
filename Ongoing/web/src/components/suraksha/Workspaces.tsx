@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ClipboardList, Lightbulb, Siren, Users } from "lucide-react";
 import { label, Pill, toneFor } from "./ui";
-import { formatLocation, nextLightStatuses, sosPublicLabel, type LightStatus } from "@/lib/suraksha/domain";
+import { formatLocation, nextLightStatuses, nextSosStatuses, nextTaskStatuses, sosPublicLabel, type LightStatus, type SosStatus, type TaskStatus } from "@/lib/suraksha/domain";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MetricCard } from "@/components/suraksha/design/MetricCard";
 import { EmptyState } from "@/components/suraksha/design/EmptyState";
+import { useOpsRealtime } from "@/hooks/useOpsRealtime";
+import { JurisdictionBar } from "@/components/suraksha/JurisdictionBar";
+import { useSession } from "@/lib/suraksha/session-context";
 
 type Role = "supervisor" | "reviewer" | "admin" | "patrol" | "municipal";
 
@@ -31,10 +34,10 @@ export function RoleNav({ role }: { role: Role }) {
     role !== "patrol" ? ["/authority/lights", "Infrastructure", "light"] : null,
     role !== "patrol" && role !== "municipal" ? ["/authority/exports", "Reports and Exports", "download"] : null,
     role !== "patrol" && role !== "municipal" ? ["/authority/quality", "Data Quality", "database"] : null,
-    role !== "patrol" && role !== "municipal" ? ["/authority/audit", "Audit Logs", "history"] : null,
+    role === "supervisor" || role === "admin" ? ["/authority/audit", "Audit Logs", "history"] : null,
     role !== "patrol" && role !== "municipal" ? ["/authority/settings", "Settings", "settings"] : null,
-    role === "municipal" || role === "admin" ? ["/municipal", "Municipal work", "light"] : null,
-    role === "patrol" || role === "supervisor" || role === "admin" ? ["/patrol", "My tasks", "route"] : null,
+    role === "municipal" || role === "admin" ? ["/authority/municipal", "Municipal work", "light"] : null,
+    role === "patrol" || role === "supervisor" || role === "admin" ? ["/authority/my-tasks", "My tasks", "route"] : null,
   ].filter(Boolean) as [string, string, string][];
   return (
     <nav className="flex flex-wrap items-center gap-1 border-b border-white/10 bg-[#0B1D33] px-4 py-3 text-sm text-white">
@@ -71,6 +74,8 @@ type PrioritySos = {
 };
 
 export function Overview() {
+  const { user } = useSession();
+  const canPatrol = user?.role === "supervisor" || user?.role === "admin";
   const [data, setData] = useState<Record<string, number | boolean> | null>(null);
   const [analysis, setAnalysis] = useState<{ stats?: { synthetic?: number; live?: number }; hotspot_count?: number; generated_at?: string; honesty?: { reports?: string } } | null>(null);
   const [refresh, setRefresh] = useState<RefreshInfo>({});
@@ -116,21 +121,51 @@ export function Overview() {
     loadPriority().catch((e) => setError(e.message));
     loadAnalysis().catch(() => setAnalysis(null));
   }, []);
+  useOpsRealtime(["sos_events", "incidents", "patrol_tasks", "infrastructure_reports"], () => {
+    loadPriority().catch(() => undefined);
+  });
   useEffect(() => {
     if (!busy) return;
     const id = window.setInterval(() => loadAnalysis().catch(() => undefined), 2000);
     return () => window.clearInterval(id);
   }, [busy]);
-  if (error) return <p className="p-4 text-sm text-red-600">{error}</p>;
-  if (!data) return <p className="p-4 text-sm text-[var(--muted)]">Loading today’s overview…</p>;
+  if (!data) {
+    return (
+      <div className="space-y-3 p-4 sm:p-6">
+        <JurisdictionBar />
+        {error ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        ) : (
+          <p className="text-sm text-[var(--muted)]">Loading today’s overview…</p>
+        )}
+        {error ? (
+          <button
+            type="button"
+            className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-semibold"
+            onClick={() => {
+              setError("");
+              loadPriority().catch((e) => setError(e.message));
+            }}
+          >
+            Retry overview
+          </button>
+        ) : null}
+      </div>
+    );
+  }
   const live = analysis?.stats?.live ?? 0;
   const demo = analysis?.stats?.synthetic ?? 0;
   const lastOk = refresh.last_success_at || analysis?.generated_at;
   const urgentCount = Number(data.unacknowledged_sos ?? 0) + Number(data.reports_waiting ?? 0);
   return (
     <div className="space-y-5 p-4 sm:p-6">
+      <JurisdictionBar />
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
       <p className="text-sm text-[var(--muted)]">
-        Figures come from reports and emergency alerts recorded in SurakshaSetu. This app does not replace calling 112.
+        Figures come from reports and emergency alerts recorded in SurakshaSetu. This app does not replace calling 112. Live queues update over Realtime when connected.
+      </p>
+      <p className="rounded-xl border border-teal-200 bg-teal-50/80 px-3 py-2 text-xs text-teal-900">
+        SOS with GPS auto-assigns the nearest on-duty unit in-app. Verified reports create patrol follow-up tasks. Neither is live CAD or 112.
       </p>
 
       <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-sm">
@@ -225,10 +260,20 @@ export function Overview() {
         <MetricCard label="Unacknowledged emergencies" value={Number(data.unacknowledged_sos ?? 0)} href="/authority/alerts?view=sos" icon={AlertTriangle} tone="warning" />
         <MetricCard label="Reports awaiting review" value={Number(data.reports_waiting ?? 0)} href="/authority/incidents" icon={ClipboardList} tone="indigo" />
         <MetricCard label="Current safety hotspots" value={analysis?.hotspot_count ?? "—"} href="/authority/map" icon={AlertTriangle} tone="indigo" />
-        <MetricCard label="Patrol units available" value={Number(data.units_available ?? 0)} href="/authority/patrol" icon={Users} />
-        <MetricCard label="Patrol units assigned" value={Number(data.units_assigned ?? 0)} href="/authority/patrol" icon={Users} />
+        <MetricCard
+          label="Patrol units available"
+          value={Number(data.units_available ?? 0)}
+          href={canPatrol ? "/authority/patrol" : "/authority/map"}
+          icon={Users}
+        />
+        <MetricCard
+          label="Patrol units assigned"
+          value={Number(data.units_assigned ?? 0)}
+          href={canPatrol ? "/authority/patrol" : "/authority/map"}
+          icon={Users}
+        />
         <MetricCard label="Open streetlight reports" value={Number(data.open_lights ?? 0)} href="/authority/lights" icon={Lightbulb} tone="warning" />
-        <MetricCard label="Waiting for municipality" value={Number(data.lights_waiting_civic ?? 0)} href="/municipal" icon={Lightbulb} />
+        <MetricCard label="Waiting for municipality" value={Number(data.lights_waiting_civic ?? 0)} href="/authority/municipal" icon={Lightbulb} />
       </div>
       <div className="flex flex-wrap gap-3">
         <Link href="/authority/map" className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
@@ -246,8 +291,8 @@ export function Overview() {
 }
 
 export function AlertsBoard({ role }: { role: Role }) {
-  const [alerts, setAlerts] = useState<{ id: string; status: string; user_message: string; created_at?: string; suggested_unit_id: string | null; location: { district: string | null; note: string; latitude?: number | null; longitude?: number | null; display_name?: string | null; street_name?: string | null; locality?: string | null } }[]>([]);
-  const [units, setUnits] = useState<{ id: string; name: string; availability: string }[]>([]);
+  const [alerts, setAlerts] = useState<{ id: string; status: string; user_message: string; created_at?: string; suggested_unit_id: string | null; assigned_unit_id: string | null; location: { district: string | null; note: string; latitude?: number | null; longitude?: number | null; display_name?: string | null; street_name?: string | null; locality?: string | null } }[]>([]);
+  const [units, setUnits] = useState<{ id: string; name: string; availability: string; last_latitude?: number | null; last_longitude?: number | null }[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [error, setError] = useState("");
   async function load() {
@@ -255,8 +300,15 @@ export function AlertsBoard({ role }: { role: Role }) {
     setAlerts(sos.alerts);
     setUnits(tasks.units);
   }
+  function unitName(id: string | null) {
+    if (!id) return null;
+    return units.find((u) => u.id === id)?.name || id;
+  }
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads alerts and units asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
+  useOpsRealtime(["sos_events", "patrol_tasks"], () => {
+    load().catch(() => undefined);
+  }, 8_000);
   const visible = alerts.filter((alert) => !statusFilter || sosPublicLabel(alert.status as never) === statusFilter);
   function confirmAction(message: string, run: () => void) {
     if (window.confirm(message)) run();
@@ -264,13 +316,17 @@ export function AlertsBoard({ role }: { role: Role }) {
   return (
     <div className="space-y-3 p-4 sm:p-6">
       <h2 className="text-lg font-bold text-[var(--navy)]">Emergency reports</h2>
+      <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+        In-app control room only — not live CAD / 112 dispatch.
+      </p>
       <p className="text-sm text-[var(--muted)]">
-        These are in-app emergency reports from citizens. Assigning a unit records the task here — it does not radio a patrol vehicle or call 112.
+        SOS with GPS auto-assigns the nearest on-duty unit (haversine; optional OSRM ETA). Reassign still works for supervisors. This does not radio a vehicle or call 112.
       </p>
       <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
         <option value="">All statuses</option>
         <option>New</option>
         <option>Acknowledged</option>
+        <option>Escalated</option>
         <option>Resolved</option>
         <option>Cancelled</option>
       </select>
@@ -288,37 +344,53 @@ export function AlertsBoard({ role }: { role: Role }) {
             </div>
             <p className="mt-2 text-sm">{alert.user_message}</p>
             <p className="mt-1 text-xs text-[var(--muted)]">Location: {formatLocation(alert.location)}</p>
+            {alert.assigned_unit_id ? (
+              <p className="mt-1 text-xs font-semibold text-teal-800">
+                Assigned (in-app): {unitName(alert.assigned_unit_id)}
+                {alert.suggested_unit_id === alert.assigned_unit_id ? " · nearest on-duty" : ""}
+              </p>
+            ) : alert.suggested_unit_id ? (
+              <p className="mt-1 text-xs font-semibold text-amber-800">Suggested nearest: {unitName(alert.suggested_unit_id)}</p>
+            ) : (
+              <p className="mt-1 text-xs text-[var(--muted)]">No on-duty unit with a known position yet.</p>
+            )}
             {alert.location.latitude != null && alert.location.longitude != null && (
               <a className="mt-1 inline-block text-xs font-semibold text-teal-700" href={`https://www.openstreetmap.org/?mlat=${alert.location.latitude}&mlon=${alert.location.longitude}#map=16/${alert.location.latitude}/${alert.location.longitude}`}>View location</a>
             )}
             {alert.created_at ? <p className="mt-1 text-xs text-[var(--muted)]">Submitted: {new Date(alert.created_at).toLocaleString("en-IN")}</p> : null}
             <div className="mt-3 flex flex-wrap gap-2">
-              {(role === "supervisor" || role === "reviewer" || role === "admin") && (
-                <>
-                  <button
-                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold"
-                    title="Marks that an officer has seen this emergency report"
-                    onClick={() =>
-                      confirmAction("Acknowledge this emergency report? This records that an officer has seen it. It does not dispatch police.", () =>
-                        api("/api/suraksha/sos", "PATCH", { id: alert.id, status: "acknowledged" }).then(load).catch((e) => setError(e.message)),
-                      )
-                    }
-                  >
-                    Acknowledge
-                  </button>
-                  <button
-                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold"
-                    title="Marks the in-app emergency report as resolved"
-                    onClick={() =>
-                      confirmAction("Mark this emergency report as resolved? This only updates the in-app record.", () =>
-                        api("/api/suraksha/sos", "PATCH", { id: alert.id, status: "resolved" }).then(load).catch((e) => setError(e.message)),
-                      )
-                    }
-                  >
-                    Resolve
-                  </button>
-                </>
+              {(role === "supervisor" || role === "admin") && alert.suggested_unit_id && !alert.assigned_unit_id && (
+                <button
+                  className="rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white"
+                  onClick={() =>
+                    confirmAction(`Assign suggested nearest unit ${unitName(alert.suggested_unit_id)}? In-app only.`, () =>
+                      api("/api/suraksha/sos", "PATCH", { id: alert.id, action: "assign", unit_id: alert.suggested_unit_id }).then(load).catch((e) => setError(e.message)),
+                    )
+                  }
+                >
+                  Assign nearest ({unitName(alert.suggested_unit_id)})
+                </button>
               )}
+              {(role === "supervisor" || role === "reviewer" || role === "admin") &&
+                nextSosStatuses(alert.status as SosStatus)
+                  .filter((status) => {
+                    if (status === "acknowledged" || status === "resolved" || status === "cancelled") return true;
+                    if ((status === "escalated" || status === "responding") && (role === "supervisor" || role === "admin")) return true;
+                    return false;
+                  })
+                  .map((status) => (
+                    <button
+                      key={status}
+                      className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold"
+                      onClick={() =>
+                        confirmAction(`${label(status)} this emergency report? In-app only — does not call 112.`, () =>
+                          api("/api/suraksha/sos", "PATCH", { id: alert.id, status }).then(load).catch((e) => setError(e.message)),
+                        )
+                      }
+                    >
+                      {label(status)}
+                    </button>
+                  ))}
               {(role === "supervisor" || role === "admin") && units.map((unit) => (
                 <button
                   key={unit.id}
@@ -352,6 +424,8 @@ type Hotspot = {
   report_count: number;
   harassment_count: number;
   peak_time_of_day: string;
+  latitude?: number;
+  longitude?: number;
   time_of_day?: Record<string, number>;
   incident_types?: Record<string, number>;
   last_seen?: string;
@@ -377,9 +451,47 @@ export function HotspotBoard() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [selected, setSelected] = useState<Hotspot | null>(null);
+  const [units, setUnits] = useState<{ id: string; name: string; availability: string }[]>([]);
+  const [patrolMsg, setPatrolMsg] = useState("");
+  const [loadError, setLoadError] = useState("");
   useEffect(() => {
-    fetch("/api/suraksha/analysis/hotspots", { cache: "no-store" }).then((r) => r.json()).then((d) => setRows(Array.isArray(d) ? d : [])).catch(() => setRows([]));
+    fetch("/api/suraksha/analysis/hotspots", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        setRows(Array.isArray(d) ? d : []);
+        setLoadError("");
+      })
+      .catch(() => {
+        setRows([]);
+        setLoadError("Could not load hotspot analysis. Try again after the next Module1 refresh.");
+      });
+    api("/api/suraksha/tasks").then((d) => setUnits(d.units || [])).catch(() => undefined);
   }, []);
+  async function createPatrolFromHotspot(h: Hotspot) {
+    const unit = units.find((u) => u.availability === "available") || units[0];
+    if (!unit) {
+      setPatrolMsg("No patrol unit available.");
+      return;
+    }
+    if (h.latitude == null || h.longitude == null) {
+      setPatrolMsg("Hotspot has no coordinates.");
+      return;
+    }
+    try {
+      const pack = await api("/api/suraksha/tasks", "POST", {
+        type: "Conduct a hotspot patrol",
+        unit_id: unit.id,
+        instruction: `Hotspot ${h.hotspot_id} (${h.district || h.area || "area"}). In-app only.`,
+        district: h.district || h.area || null,
+        latitude: h.latitude,
+        longitude: h.longitude,
+        report_id: null,
+      });
+      setPatrolMsg(`Created ${pack.task?.id} for ${unit.name}`);
+    } catch (e) {
+      setPatrolMsg(e instanceof Error ? e.message : "Could not create task");
+    }
+  }
   const districts = useMemo(() => [...new Set(rows.map((r) => r.district || r.area || ""))].filter(Boolean).sort(), [rows]);
   const filtered = rows.filter((r) => {
     if (district && (r.district || r.area) !== district) return false;
@@ -399,6 +511,20 @@ export function HotspotBoard() {
           <Link href="/authority/map" className="font-semibold text-indigo-600 hover:underline">Safety Map</Link>.
           Unverified reports are not included. An area with no reports is not marked safe.
         </p>
+        {loadError ? (
+          <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {loadError}{" "}
+            <Link href="/authority/data" className="font-semibold underline">
+              Admin Control
+            </Link>
+          </div>
+        ) : null}
+        {!loadError && rows.length === 0 ? (
+          <div className="mt-2 rounded-xl border border-dashed border-[var(--border)] bg-white p-4 text-sm text-[var(--muted)]">
+            <p className="font-semibold text-[var(--navy)]">No hotspot rows loaded</p>
+            <p className="mt-1">Empty analysis does not mean areas are safe. Refresh Module1 outputs or open Data quality.</p>
+          </div>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
           <select className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm" value={district} onChange={(e) => setDistrict(e.target.value)}>
             <option value="">All districts</option>
@@ -466,6 +592,14 @@ export function HotspotBoard() {
             <p>Lighting note: {selected.nearest_street?.lit || "Not available"}</p>
             <p className="text-xs text-[var(--muted)]">A missing streetlight or camera record is not proof that none exist nearby.</p>
             {selected.source_note ? <p className="text-xs text-[var(--muted)]">{selected.source_note}</p> : null}
+            <button
+              type="button"
+              className="mt-3 w-full rounded-xl bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white"
+              onClick={() => void createPatrolFromHotspot(selected)}
+            >
+              Create patrol task for this hotspot
+            </button>
+            {patrolMsg ? <p className="text-xs text-teal-800">{patrolMsg}</p> : null}
           </div>
         )}
       </aside>
@@ -474,80 +608,150 @@ export function HotspotBoard() {
 }
 
 export function PatrolCommand({ role }: { role: Role }) {
-  const [tasks, setTasks] = useState<{ id: string; type: string; status: string; instruction: string; history: { status: string; note: string }[] }[]>([]);
-  const [units, setUnits] = useState<{ id: string; name: string; availability: string; location_note: string; district: string }[]>([]);
+  const [tasks, setTasks] = useState<{ id: string; type: string; status: TaskStatus; instruction: string; sos_id?: string | null; report_id?: string | null; unit_id?: string | null; history: { status: string; note: string }[] }[]>([]);
+  const [units, setUnits] = useState<{ id: string; name: string; availability: string; location_note: string; district: string; last_latitude?: number | null; last_longitude?: number | null }[]>([]);
   const [type, setType] = useState("Patrol a specified road segment");
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   async function load() {
     const data = await api("/api/suraksha/tasks");
-    setTasks(data.tasks);
-    setUnits(data.units);
+    setTasks(data.tasks || []);
+    setUnits(data.units || []);
+    setLoaded(true);
   }
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads patrol units asynchronously.
-  useEffect(() => { load().catch((e) => setError(e.message)); }, []);
+  useEffect(() => { load().catch((e) => { setError(e.message); setLoaded(true); }); }, []);
+  useOpsRealtime(["patrol_tasks"], () => {
+    load().catch(() => undefined);
+  }, 8_000);
+  const canCommand = role === "supervisor" || role === "admin";
   return (
     <div className="space-y-3 p-4">
       <h1 className="text-2xl font-bold text-[#17324D]">Patrol management</h1>
-      <p className="text-sm text-[#64748B]">Assign tasks to available units. Live vehicle GPS is not available in this workspace.</p>
+      <p className="text-sm text-[#64748B]">Tasks come from SOS nearest-assign, verified reports, hotspots, or manual assign. Positions are depot/duty GPS — not live CAD tracking.</p>
       {error && <p className="text-sm text-[#B42318]">{error}</p>}
-      {units.map((unit) => (
-        <article key={unit.id} className="rounded-xl border bg-white p-4 text-sm">
-          <strong>{unit.name}</strong>  |  {unit.district}  |  {unit.availability}
-          <p className="text-[#64748B]">{unit.location_note}</p>
-          {(role === "supervisor" || role === "admin") && (
-            <button className="mt-2 rounded-lg bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white" onClick={() => api("/api/suraksha/tasks", "POST", { type, unit_id: unit.id, instruction: "Demonstration task. Do not treat this as a live order.", district: unit.district }).then(load).catch((e) => setError(e.message))}>
-              Assign: {type}
-            </button>
-          )}
-        </article>
-      ))}
-      {(role === "supervisor" || role === "admin") && (
+      {loaded && !error && units.length === 0 ? <p className="text-sm text-[#64748B]">No patrol units configured. An admin can add units under Accounts &amp; Units.</p> : null}
+      {units.map((unit) => {
+        const open = tasks.filter((t) => t.unit_id === unit.id && !["completed", "cancelled", "declined"].includes(t.status)).length;
+        return (
+          <article key={unit.id} className="rounded-xl border bg-white p-4 text-sm">
+            <strong>{unit.name}</strong>  |  {unit.district}  |  {unit.availability}  |  open tasks: {open}
+            <p className="text-[#64748B]">{unit.location_note}</p>
+            {unit.last_latitude != null && unit.last_longitude != null ? (
+              <p className="text-xs text-[#64748B]">Last known: {unit.last_latitude.toFixed(4)}, {unit.last_longitude.toFixed(4)}</p>
+            ) : null}
+            {canCommand ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white" onClick={() => api("/api/suraksha/tasks", "POST", { type, unit_id: unit.id, instruction: "Demonstration task. Do not treat this as a live order.", district: unit.district }).then(load).catch((e) => setError(e.message))}>
+                  Assign: {type}
+                </button>
+                <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/tasks", "PATCH", { action: "availability", unit_id: unit.id, availability: "available", lat: unit.last_latitude ?? 17.29156, lon: unit.last_longitude ?? 76.85506 }).then(load).catch((e) => setError(e.message))}>
+                  Set available / on duty
+                </button>
+                <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/tasks", "PATCH", { action: "availability", unit_id: unit.id, availability: "unavailable" }).then(load).catch((e) => setError(e.message))}>
+                  Set unavailable
+                </button>
+              </div>
+            ) : null}
+          </article>
+        );
+      })}
+      {canCommand ? (
         <select className="rounded-lg border bg-white px-2 py-2 text-sm" value={type} onChange={(e) => setType(e.target.value)}>
           {["Respond to SOS", "Attend a current incident", "Patrol a specified road segment", "Conduct a hotspot patrol", "Inspect an identified unsafe location"].map((item) => <option key={item}>{item}</option>)}
         </select>
-      )}
-      {tasks.map((task) => (
-        <article key={task.id} className="rounded-xl border bg-white p-4 text-sm">
-          <div className="flex justify-between"><strong>{task.id}</strong><Pill tone={toneFor(task.status)}>{label(task.status)}</Pill></div>
-          <p className="mt-1">{task.type}</p>
-          <p className="text-[#64748B]">{task.instruction}</p>
-          <p className="mt-1 text-xs">History: {task.history.map((h) => h.status).join(" ? ")}</p>
-        </article>
-      ))}
+      ) : null}
+      {tasks.map((task) => {
+        const next = nextTaskStatuses(task.status);
+        return (
+          <article key={task.id} className="rounded-xl border bg-white p-4 text-sm">
+            <div className="flex justify-between"><strong>{task.id}</strong><Pill tone={toneFor(task.status)}>{label(task.status)}</Pill></div>
+            <p className="mt-1">{task.type}</p>
+            <p className="text-[#64748B]">{task.instruction}</p>
+            <p className="mt-1 text-xs text-[#64748B]">
+              {task.sos_id ? <>SOS <Link className="font-semibold text-teal-700" href="/authority/alerts?view=sos">{task.sos_id}</Link> · </> : null}
+              {task.report_id ? <>Report <Link className="font-semibold text-teal-700" href="/authority/incidents">{task.report_id}</Link> · </> : null}
+              Unit: {task.unit_id || "unassigned"}
+            </p>
+            <p className="mt-1 text-xs">History: {(task.history || []).map((h) => h.status).join(" → ")}</p>
+            {canCommand ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {next.includes("cancelled") ? (
+                  <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/tasks", "PATCH", { id: task.id, status: "cancelled", note: "Cancelled by supervisor" }).then(load).catch((e) => setError(e.message))}>Cancel</button>
+                ) : null}
+                {next.includes("escalated") ? (
+                  <button className="rounded-lg border px-3 py-2 text-xs font-semibold" onClick={() => api("/api/suraksha/tasks", "PATCH", { id: task.id, status: "escalated", note: "Escalated by supervisor" }).then(load).catch((e) => setError(e.message))}>Escalate</button>
+                ) : null}
+                {next.includes("reassigned")
+                  ? units.filter((u) => u.id !== task.unit_id).map((unit) => (
+                      <button key={unit.id} className="rounded-lg bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white" onClick={() => api("/api/suraksha/tasks", "PATCH", { id: task.id, action: "reassign", unit_id: unit.id }).then(load).catch((e) => setError(e.message))}>
+                        Reassign → {unit.name}
+                      </button>
+                    ))
+                  : null}
+              </div>
+            ) : null}
+          </article>
+        );
+      })}
     </div>
   );
 }
 
+const PATROL_TASK_ACTIONS: Partial<Record<TaskStatus, string>> = {
+  acknowledged: "Acknowledge",
+  responding: "Responding",
+  arrived: "Arrived",
+  completed: "Completed",
+  declined: "Decline",
+  unavailable: "Unavailable",
+};
+
 export function PatrolMobile() {
-  const [tasks, setTasks] = useState<{ id: string; type: string; status: string; instruction: string; latitude: number | null; longitude: number | null }[]>([]);
+  const [tasks, setTasks] = useState<{ id: string; type: string; status: TaskStatus; instruction: string; latitude: number | null; longitude: number | null }[]>([]);
   const [error, setError] = useState("");
   async function load() { setTasks((await api("/api/suraksha/tasks")).tasks); }
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads tasks asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
-  async function go(id: string, status: string) {
+  useOpsRealtime(["patrol_tasks"], () => {
+    load().catch(() => undefined);
+  }, 8_000);
+  async function go(id: string, status: TaskStatus) {
     try { await api("/api/suraksha/tasks", "PATCH", { id, status, note: "Updated from the patrol screen" }); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Failed"); }
   }
   return (
-    <div className="mx-auto max-w-lg space-y-3 p-4">
-      <h1 className="text-2xl font-bold text-[#17324D]">My tasks</h1>
-      <p className="text-sm text-[#64748B]">Update task status when it is safe to do so. These records stay inside SurakshaSetu.</p>
+    <div className="mx-auto max-w-lg space-y-3">
+      <p className="text-sm text-[#64748B]">Update task status when it is safe to do so. These records stay inside SurakshaSetu. Assignments refresh in realtime.</p>
       {error && <p className="text-sm text-[#B42318]">{error}</p>}
-      {tasks.map((task) => (
-        <article key={task.id} className="rounded-2xl border bg-white p-4">
-          <div className="flex justify-between"><strong>{task.type}</strong><Pill tone={toneFor(task.status)}>{label(task.status)}</Pill></div>
-          <p className="mt-2 text-sm">{task.instruction}</p>
-          {task.latitude != null && <a className="mt-2 inline-block text-sm font-semibold text-[#0F766E]" href={`https://www.openstreetmap.org/?mlat=${task.latitude}&mlon=${task.longitude}#map=16/${task.latitude}/${task.longitude}`}>Open directions</a>}
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button className="h-12 rounded-xl bg-[#1D4ED8] text-sm font-semibold text-white" onClick={() => go(task.id, "acknowledged")}>Acknowledge</button>
-            <button className="h-12 rounded-xl bg-[#1D4ED8] text-sm font-semibold text-white" onClick={() => go(task.id, "responding")}>Responding</button>
-            <button className="h-12 rounded-xl bg-[#1D4ED8] text-sm font-semibold text-white" onClick={() => go(task.id, "arrived")}>Arrived</button>
-            <button className="h-12 rounded-xl bg-[#15803D] text-sm font-semibold text-white" onClick={() => go(task.id, "completed")}>Completed</button>
-            <button className="h-12 rounded-xl border text-sm font-semibold" onClick={() => go(task.id, "unavailable")}>Unavailable</button>
-          </div>
-        </article>
-      ))}
-      {tasks.length === 0 && <p className="text-sm text-[#64748B]">No tasks assigned to this patrol account.</p>}
+      {tasks.map((task) => {
+        const next = nextTaskStatuses(task.status).filter((status) => PATROL_TASK_ACTIONS[status]);
+        return (
+          <article key={task.id} className="rounded-2xl border bg-white p-4">
+            <div className="flex justify-between"><strong>{task.type}</strong><Pill tone={toneFor(task.status)}>{label(task.status)}</Pill></div>
+            <p className="mt-2 text-sm">{task.instruction}</p>
+            {task.latitude != null && <a className="mt-2 inline-block text-sm font-semibold text-[#0F766E]" href={`https://www.openstreetmap.org/?mlat=${task.latitude}&mlon=${task.longitude}#map=16/${task.latitude}/${task.longitude}`}>Open directions</a>}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {next.map((status) => (
+                <button
+                  key={status}
+                  className={`h-12 rounded-xl text-sm font-semibold ${status === "completed" ? "bg-[#15803D] text-white" : status === "unavailable" || status === "declined" ? "border" : "bg-[#1D4ED8] text-white"}`}
+                  onClick={() => go(task.id, status)}
+                >
+                  {PATROL_TASK_ACTIONS[status]}
+                </button>
+              ))}
+              {next.length === 0 ? <p className="col-span-2 text-sm text-[#64748B]">No further updates for this task.</p> : null}
+            </div>
+          </article>
+        );
+      })}
+      {tasks.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-[var(--border)] bg-white p-4 text-sm text-[var(--muted)]">
+          <p className="font-semibold text-[var(--navy)]">No tasks assigned</p>
+          <p className="mt-1">Supervisors create in-app tasks from Assignments or after SOS assign. Demo seed includes sample tasks after reset.</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -572,6 +776,9 @@ export function LightsBoard({ role }: { role: Role }) {
   async function load() { setLights((await api("/api/suraksha/lights")).lights); }
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Loads streetlight reports asynchronously.
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
+  useOpsRealtime(["infrastructure_reports"], () => {
+    load().catch(() => undefined);
+  }, 12_000);
   async function go(id: string, status: string) {
     try { await api("/api/suraksha/lights", "PATCH", { id, status, reason: status === "rejected" ? "Location was not verified." : undefined }); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Failed"); }
@@ -636,17 +843,45 @@ export function IntelligenceBoard() {
   } | null>(null);
   const [methods, setMethods] = useState<{ default?: string; why_grid?: string; grid?: { hotspot_cells?: number }; dbscan?: { clusters?: number }; kde?: { cells_above_threshold?: number }; decision?: string } | null>(null);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     Promise.all([
       fetch("/api/suraksha/analysis/temporal", { cache: "no-store" }).then((r) => r.json()),
       fetch("/api/suraksha/analysis/method_compare", { cache: "no-store" }).then((r) => r.json()),
-    ]).then(([t, m]) => {
-      setTemporal(t.error ? null : t);
-      setMethods(m.error ? null : m);
-    }).catch((e) => setError(e.message));
+    ])
+      .then(([t, m]) => {
+        if (t?.error) setError(String(t.error));
+        else setTemporal(t);
+        setMethods(m?.error ? null : m);
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoaded(true));
   }, []);
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
-  if (!temporal) return <p className="text-sm text-[var(--muted)]">Loading temporal and method files…</p>;
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="font-semibold">Could not load temporal analysis</p>
+        <p className="mt-1">{error}</p>
+        <p className="mt-2">
+          Missing files do not mean streets are safer. Use{" "}
+          <Link href="/authority/data" className="font-semibold underline">
+            Admin Control
+          </Link>{" "}
+          after a Module1 refresh.
+        </p>
+      </div>
+    );
+  }
+  if (!loaded || !temporal) {
+    return (
+      <div className="rounded-2xl border border-dashed border-[var(--border)] bg-white p-4 text-sm text-[var(--muted)]">
+        <p className="font-semibold text-[var(--navy)]">
+          {loaded ? "Temporal analysis file not available" : "Loading temporal and method files…"}
+        </p>
+        <p className="mt-1">If this stays empty, analysis JSON may be missing on the server.</p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold text-[var(--navy)]">Patterns over time</h2>

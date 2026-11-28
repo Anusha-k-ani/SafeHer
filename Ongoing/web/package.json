@@ -11,6 +11,9 @@
     "seed:expo-demo": "node ./scripts/seed-expo-demo-store.mjs /tmp/suraksha-expo-demo.json",
     "test:e2e-bearer": "node ./scripts/e2e-bearer-workflow.mjs http://127.0.0.1:3000",
     "test:e2e-full": "node ./scripts/e2e-full-workflow.mjs http://127.0.0.1:3000",
+    "test:e2e-slice": "node ./scripts/e2e-vertical-slice.mjs http://127.0.0.1:3000",
+    "test:rbac": "node ./scripts/check-rbac.mjs",
+    "test:nearest": "node ./scripts/check-nearest.mjs",
     "lint": "eslint"
   },
   "dependencies": {

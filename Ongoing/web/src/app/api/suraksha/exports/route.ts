@@ -1,8 +1,13 @@
 import { fail } from "@/lib/suraksha/http";
 import { requireUser } from "@/lib/suraksha/http";
-import { canReviewIncidents } from "@/lib/suraksha/domain";
-import { formatLocation } from "@/lib/suraksha/domain";
-import { listReports } from "@/lib/suraksha/store";
+import { canCommandPatrol, canReviewIncidents, formatLocation } from "@/lib/suraksha/domain";
+import {
+  listAudit,
+  listLightsForExport,
+  listReports,
+  listSosForExport,
+  listTasksForExport,
+} from "@/lib/suraksha/store";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
 
@@ -24,7 +29,7 @@ export async function GET(request: Request) {
     if (!canReviewIncidents(user.role)) throw new Error("Not allowed to export operational reports.");
     const kind = new URL(request.url).searchParams.get("kind") || "incidents";
     if (kind === "incidents") {
-      const rows = listReports(user.role, user.id);
+      const rows = await listReports(user.role, user.id);
       const body = csv([
         ["id", "category", "status", "occurred_at", "location", "district"],
         ...rows.map((row) => [row.id, row.category, row.status, row.occurred_at, formatLocation(row.location), row.location.district || ""]),
@@ -45,6 +50,56 @@ export async function GET(request: Request) {
       const body = csv([
         ["field", "value"],
         ...Object.entries(pack).filter(([, value]) => typeof value !== "object").map(([key, value]) => [key, String(value)]),
+      ]);
+      return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+    }
+    if (kind === "sos") {
+      const rows = await listSosForExport(user.role);
+      const body = csv([
+        ["id", "status", "assigned_unit_id", "suggested_unit_id", "location", "created_at"],
+        ...rows.map((row) => [
+          row.id,
+          row.status,
+          row.assigned_unit_id || "",
+          row.suggested_unit_id || "",
+          formatLocation(row.location),
+          row.created_at,
+        ]),
+      ]);
+      return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+    }
+    if (kind === "tasks") {
+      if (!canCommandPatrol(user.role) && user.role !== "admin") throw new Error("Not allowed to export tasks.");
+      const rows = await listTasksForExport(user.role);
+      const body = csv([
+        ["id", "type", "status", "unit_id", "sos_id", "report_id", "district", "created_at"],
+        ...rows.map((row) => [
+          row.id,
+          row.type,
+          row.status,
+          row.unit_id || "",
+          row.sos_id || "",
+          row.report_id || "",
+          row.district || "",
+          row.created_at,
+        ]),
+      ]);
+      return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+    }
+    if (kind === "lights") {
+      const rows = await listLightsForExport(user.role);
+      const body = csv([
+        ["id", "fault", "status", "location", "created_at"],
+        ...rows.map((row) => [row.id, row.fault, row.status, formatLocation(row.location), row.created_at]),
+      ]);
+      return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+    }
+    if (kind === "audit") {
+      if (user.role !== "admin" && user.role !== "supervisor") throw new Error("Not allowed to export audit.");
+      const rows = await listAudit(user.role, 2000);
+      const body = csv([
+        ["id", "at", "actor_id", "action", "target", "detail"],
+        ...rows.map((row) => [row.id, row.at, row.actor_id, row.action, row.target, row.detail]),
       ]);
       return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
     }

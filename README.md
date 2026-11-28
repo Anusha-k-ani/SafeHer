@@ -135,10 +135,11 @@ Project brand artwork and demo media included in this repository:
 | Maps and charts | Leaflet, react-leaflet, Recharts |
 | Mobile application | React Native, Expo Router 54 |
 | Safety analysis | Python 3 pipeline under `Ongoing/Module1_Analysis/` |
-| Local operational store | JSON store used by the Suraksha web API |
+| Operational store | Supabase Postgres (Realtime) with JSON file mirror for local/fallback |
+| Auth | Supabase Auth in production; demo HMAC when `SURAKSHA_DEMO_AUTH=1` |
 | Geospatial context | Prepared Karnataka OSM / district datasets under `Ongoing/Dataset/` |
 
-Optional Supabase configuration exists for cloud signup experiments. The primary local demonstration path uses the Suraksha web API and local demo authentication.
+Production-shaped path: Supabase Auth + Postgres ops tables + Realtime. Academic booths can still use demo accounts — see [`Ongoing/docs/SURAKSHA_PRODUCTION_RUNBOOK.md`](Ongoing/docs/SURAKSHA_PRODUCTION_RUNBOOK.md).
 
 ---
 
@@ -148,13 +149,13 @@ Optional Supabase configuration exists for cloud signup experiments. The primary
 flowchart TB
   subgraph clients [User applications]
     CW[Citizen web]
-    CM[Citizen mobile - Expo]
-    AW[Authority web workspace]
+    CM[Citizen + Patrol Expo]
+    AW[Police admin web]
   end
 
   subgraph platform [Suraksha web platform]
     API[Suraksha API routes]
-    STORE[Local operational store]
+    PG[(Supabase Postgres + Realtime)]
   end
 
   subgraph analysis [Safety analysis]
@@ -165,25 +166,27 @@ flowchart TB
   CW --> API
   CM --> API
   AW --> API
-  API --> STORE
-  STORE --> M1
+  API --> PG
+  PG --> M1
   M1 --> OUT
   OUT --> CW
   OUT --> AW
   OUT --> CM
+  PG -.->|Realtime| AW
+  PG -.->|Realtime| CM
 ```
 
 Runnable code lives under **`Ongoing/`**.
 
 ```text
-3rd Semester/                 ← repository root
+SafeHer/                      ← repository root
 ├── README.md
 └── Ongoing/
-    ├── web/                  ← Next.js citizen + authority application
-    ├── mobile/               ← Expo citizen / authority mobile client
+    ├── web/                  ← Next.js citizen + police admin
+    ├── mobile/               ← Expo Citizen + Patrol only
     ├── Module1_Analysis/     ← Python hotspot and Risk Alert analysis
     ├── Dataset/              ← Karnataka geospatial and context inputs
-    ├── docs/                 ← detailed project documentation
+    ├── docs/                 ← runbooks and project documentation
     ├── Module2_App/          ← earlier Module 2 mobile stub
     └── Module2_Dashboard/    ← earlier Module 2 dashboard stub
 ```
@@ -222,17 +225,20 @@ To allow a phone on the same network to reach the API:
 npm run dev:lan
 ```
 
-### 3. Optional environment configuration
+### 3. Environment configuration
 
-Local demo auth works without cloud credentials.
+Copy `Ongoing/web/.env.example` → `.env.local` for production-shaped runs:
 
-If you use Expo on a device or emulator, create `Ongoing/mobile/.env` from the example file and point it at your web API:
+- `NEXT_PUBLIC_SUPABASE_*` + `SUPABASE_SERVICE_ROLE_KEY` → Postgres ops store + Realtime
+- `SURAKSHA_DEMO_AUTH=1` → enable booth demo logins (HMAC)
+
+For Expo, create `Ongoing/mobile/.env` from the example file:
 
 ```bash
 cd Ongoing/mobile
 cp .env.example .env
-# Set EXPO_PUBLIC_API_BASE_URL to http://127.0.0.1:3000
-# or to your machine LAN address when using a physical device
+# EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:3000
+# EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY for Realtime
 ```
 
 ### 4. Optional: start the mobile application
@@ -334,6 +340,16 @@ Realistic next steps that are not presented as completed features:
 Detailed working notes live under [`Ongoing/docs/`](Ongoing/docs/), including API notes, UI validation, content language guidance, and incident workflow reports.
 
 Mobile/Expo booth guidance: [`Ongoing/EXPO_RUNBOOK.md`](Ongoing/EXPO_RUNBOOK.md)
+
+Production-shaped MVP (Postgres, Realtime, E2E): [`Ongoing/docs/SURAKSHA_PRODUCTION_RUNBOOK.md`](Ongoing/docs/SURAKSHA_PRODUCTION_RUNBOOK.md)
+
+```bash
+cd Ongoing/web && node scripts/check-rbac.mjs && node scripts/check-nearest.mjs
+# API running:
+cd Ongoing/web && node scripts/e2e-vertical-slice.mjs http://127.0.0.1:3000
+```
+
+Nearest SOS uses free OSM tooling (haversine + optional OSRM); verified complaints feed hotspots and auto patrol follow-ups. In-app only — call **112** for real emergencies.
 
 ---
 

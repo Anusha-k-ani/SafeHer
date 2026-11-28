@@ -54,10 +54,8 @@ function RootLayoutNav() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(citizen)" options={{ headerShown: false }} />
-        <Stack.Screen name="(authority)" options={{ headerShown: false }} />
         <Stack.Screen name="(patrol)" options={{ headerShown: false }} />
-        <Stack.Screen name="(municipal)" options={{ headerShown: false }} />
-        <Stack.Screen name="(admin)" options={{ headerShown: false }} />
+        <Stack.Screen name="web-admin" options={{ title: "Web console", headerShown: true }} />
       </Stack>
     </ThemeProvider>
   );

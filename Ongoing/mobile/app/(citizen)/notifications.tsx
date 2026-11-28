@@ -3,17 +3,22 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "r
 import { useFocusEffect } from "expo-router";
 import { EmptyState, LoadingBlock, Muted, Screen, Title } from "@/components/ui";
 import { RISK_DOCK_CLEARANCE_FLOATING } from "@/components/RiskAlertDock";
+import { useAuth } from "@/lib/auth";
+import { citizenRealtimeSpecs, useRealtimeOrPoll } from "@/lib/realtime";
 import { fetchInbox, markAllNoticesRead, markNoticeRead } from "@/lib/suraksha";
 import type { Notice } from "@/lib/types";
 import { colors, radii } from "@/constants/theme";
 
 export default function NotificationsScreen() {
+  const { user } = useAuth();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setRefreshing(true);
     try {
       const data = await fetchInbox();
       setNotices(data.notices);
@@ -23,6 +28,7 @@ export default function NotificationsScreen() {
       setError(err instanceof Error ? err.message : "Failed to load inbox");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -32,13 +38,15 @@ export default function NotificationsScreen() {
     }, [load]),
   );
 
+  useRealtimeOrPoll(user?.id ? [{ table: "notices", filter: `user_id=eq.${user.id}` }] : [], () => void load(true));
+
   if (loading) return <LoadingBlock />;
 
   return (
     <Screen style={{ padding: 0 }}>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: RISK_DOCK_CLEARANCE_FLOATING }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} />}
       >
         <Title>Notifications</Title>
         <Muted>Updates about your reports and alerts. Unread: {unread}</Muted>

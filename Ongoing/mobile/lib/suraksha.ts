@@ -92,6 +92,8 @@ export async function patchTask(body: {
   unit_id?: string;
   note?: string;
   availability?: PatrolUnit["availability"];
+  lat?: number | null;
+  lon?: number | null;
 }) {
   return api<{ ok: true; task?: PatrolTask; unit?: PatrolUnit }>("/api/suraksha/tasks", {
     method: "PATCH",

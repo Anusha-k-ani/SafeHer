@@ -35,13 +35,15 @@ function riskColor(level?: string) {
 
 export default function AlertsScreen() {
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [alerts, setAlerts] = useState<RiskAlert[]>([]);
   const [subs, setSubs] = useState<RiskSubscription[]>([]);
   const [subArea, setSubArea] = useState("");
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     setError("");
+    if (!quiet) setRefreshing(true);
     try {
       const data = await fetchAnalysis("alerts");
       setAlerts(Array.isArray(data) ? (data as RiskAlert[]) : []);
@@ -56,12 +58,15 @@ export default function AlertsScreen() {
       setError(err instanceof Error ? err.message : "Risk alerts unavailable");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
+      void load(true);
+      const id = setInterval(() => void load(true), 20_000);
+      return () => clearInterval(id);
     }, [load]),
   );
 
@@ -71,7 +76,7 @@ export default function AlertsScreen() {
     <Screen style={styles.screen}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: RISK_DOCK_CLEARANCE + 20 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.brand} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.brand} />}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>

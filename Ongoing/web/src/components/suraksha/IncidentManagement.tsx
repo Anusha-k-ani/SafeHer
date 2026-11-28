@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/suraksha/design/EmptyState";
 import { ReportMessages } from "@/components/suraksha/ReportMessages";
 import { label, Pill, toneFor } from "@/components/suraksha/ui";
 import { cn } from "@/lib/utils";
+import { useOpsRealtime } from "@/hooks/useOpsRealtime";
 
 type Role = "supervisor" | "reviewer" | "admin" | "patrol" | "municipal";
 
@@ -75,6 +76,7 @@ export function IncidentManagement({ role }: { role: Role }) {
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const canReview = role === "supervisor" || role === "reviewer" || role === "admin";
 
@@ -94,6 +96,10 @@ export function IncidentManagement({ role }: { role: Role }) {
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
   }, []);
+
+  useOpsRealtime(["incidents", "notices"], () => {
+    load(true).catch(() => undefined);
+  }, 8_000);
 
   const categories = useMemo(() => [...new Set(reports.map((r) => r.category))].sort(), [reports]);
   const counts = useMemo(() => {
@@ -153,6 +159,30 @@ export function IncidentManagement({ role }: { role: Role }) {
     void runAction("flagged", reason.trim());
   }
 
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  async function bulkAction(next: Report["status"], reason?: string) {
+    if (!canReview || busy || selectedIds.length === 0) return;
+    if (!window.confirm(`Apply ${label(next)} to ${selectedIds.length} report(s)?`)) return;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      for (const id of selectedIds) {
+        await api("/api/suraksha/reports", "PATCH", { id, status: next, reason });
+      }
+      setSuccess(`Updated ${selectedIds.length} report(s) to ${label(next)}.`);
+      setSelectedIds([]);
+      await load(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Bulk update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) return <p className="p-4 text-sm text-[var(--muted)]">Loading reports…</p>;
 
   return (
@@ -199,6 +229,27 @@ export function IncidentManagement({ role }: { role: Role }) {
           </select>
         </div>
 
+        {canReview && selectedIds.length > 0 ? (
+          <div className="flex flex-wrap gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm">
+            <span className="font-semibold text-indigo-900">{selectedIds.length} selected</span>
+            <button type="button" disabled={busy} className="rounded-lg border bg-white px-2 py-1 text-xs font-semibold" onClick={() => void bulkAction("under_review")}>Bulk start review</button>
+            <button type="button" disabled={busy} className="rounded-lg border bg-white px-2 py-1 text-xs font-semibold" onClick={() => void bulkAction("verified")}>Bulk verify</button>
+            <button
+              type="button"
+              disabled={busy}
+              className="rounded-lg border bg-white px-2 py-1 text-xs font-semibold"
+              onClick={() => {
+                const reason = window.prompt("Flag reason for selected reports?");
+                if (!reason || reason.trim().length < 3) return;
+                void bulkAction("flagged", reason.trim());
+              }}
+            >
+              Bulk flag
+            </button>
+            <button type="button" className="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-800" onClick={() => setSelectedIds([])}>Clear</button>
+          </div>
+        ) : null}
+
         {error ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
             {error}{" "}
@@ -220,12 +271,21 @@ export function IncidentManagement({ role }: { role: Role }) {
           {visible.map((report) => {
             const active = report.id === selectedId;
             return (
-              <li key={report.id}>
+              <li key={report.id} className="flex items-start gap-2">
+                {canReview ? (
+                  <input
+                    type="checkbox"
+                    className="mt-5"
+                    checked={selectedIds.includes(report.id)}
+                    onChange={() => toggleSelect(report.id)}
+                    aria-label={`Select ${report.id}`}
+                  />
+                ) : null}
                 <button
                   type="button"
                   onClick={() => { setSelectedId(report.id); setSuccess(""); setError(""); }}
                   className={cn(
-                    "w-full rounded-2xl border bg-white p-4 text-left shadow-sm transition",
+                    "min-w-0 flex-1 rounded-2xl border bg-white p-4 text-left shadow-sm transition",
                     active ? "border-indigo-400 ring-2 ring-indigo-100" : "border-[var(--border)] hover:border-indigo-200",
                   )}
                 >

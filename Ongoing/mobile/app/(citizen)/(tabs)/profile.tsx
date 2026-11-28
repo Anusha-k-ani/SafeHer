@@ -17,7 +17,8 @@ const LINKS: { label: string; href: string; icon: keyof typeof FontAwesome.glyph
 
 export default function ProfileTab() {
   const { user, logout } = useAuth();
-  const initial = ((user?.name || "C")[0] || "C").toUpperCase();
+  const isGuest = Boolean(user?.guest || user?.id?.startsWith("u-anon-"));
+  const initial = (isGuest ? "A" : (user?.name || "C")[0] || "C").toUpperCase();
 
   return (
     <Screen style={styles.screen}>
@@ -34,9 +35,9 @@ export default function ProfileTab() {
             <Text style={styles.avatarText}>{initial}</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{user?.name || "Citizen"}</Text>
+            <Text style={styles.name}>{isGuest ? "Anonymous" : user?.name || "Citizen"}</Text>
             <Text style={styles.meta}>
-              @{user?.username} · {user?.role}
+              {isGuest ? "Using the app without an account" : `@${user?.username} · ${user?.role}`}
             </Text>
           </View>
         </View>
@@ -61,6 +62,12 @@ export default function ProfileTab() {
           ))}
         </View>
 
+        {isGuest ? (
+          <Pressable style={styles.optionalAccount} onPress={() => router.push("/(auth)/signup")}>
+            <Text style={styles.optionalAccountText}>Optional: create an account to keep reports across devices</Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           style={styles.signOut}
           onPress={async () => {
@@ -68,7 +75,7 @@ export default function ProfileTab() {
             router.replace("/");
           }}
         >
-          <Text style={styles.signOutText}>Sign out</Text>
+          <Text style={styles.signOutText}>{isGuest ? "Leave anonymous session" : "Sign out"}</Text>
         </Pressable>
       </ScrollView>
     </Screen>
@@ -127,6 +134,23 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(79,70,229,0.1)",
   },
   rowLabel: { flex: 1, fontWeight: "600", color: colors.text, fontSize: 15 },
+  optionalAccount: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 4,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: "#fff",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  optionalAccountText: {
+    color: colors.brand,
+    fontWeight: "700",
+    fontSize: 13,
+    lineHeight: 18,
+  },
   signOut: {
     marginTop: 16,
     marginHorizontal: 16,

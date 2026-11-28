@@ -128,6 +128,10 @@ export function moveTask(from: TaskStatus, to: TaskStatus): TaskStatus {
   return to;
 }
 
+export function nextTaskStatuses(from: TaskStatus): TaskStatus[] {
+  return TASK_NEXT[from] || [];
+}
+
 export function moveLight(from: LightStatus, to: LightStatus): LightStatus {
   assertTransition(LIGHT_NEXT, from, to);
   return to;
@@ -158,8 +162,8 @@ export function canVerifyRepair(role: Role): boolean {
 
 export function homeFor(role: Role): string {
   if (role === "public") return "/";
-  if (role === "patrol") return "/patrol";
-  if (role === "municipal") return "/municipal";
+  if (role === "patrol") return "/authority/my-tasks";
+  if (role === "municipal") return "/authority/municipal";
   return "/authority";
 }
 
@@ -195,8 +199,13 @@ export function formatLocation(fix: Partial<LocationFix> | null | undefined): st
 export function sosPublicLabel(status: SosStatus): string {
   if (status === "resolved") return "Resolved";
   if (status === "cancelled") return "Cancelled";
+  if (status === "escalated") return "Escalated";
   if (status === "acknowledged" || status === "unit_assigned" || status === "responding") return "Acknowledged";
   return "New";
+}
+
+export function nextSosStatuses(from: SosStatus): SosStatus[] {
+  return SOS_NEXT[from] || [];
 }
 
 export function haversineKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
@@ -207,6 +216,31 @@ export function haversineKm(aLat: number, aLon: number, bLat: number, bLon: numb
     Math.sin(dLat / 2) ** 2 +
     Math.cos((aLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
   return 2 * r * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+export type UnitWithPosition = {
+  id: string;
+  availability: "available" | "assigned" | "unavailable";
+  last_latitude: number | null;
+  last_longitude: number | null;
+};
+
+/** Nearest on-duty unit with a known position (depot or duty GPS). Crow-flies via haversine. */
+export function suggestNearestUnit(
+  lat: number | null,
+  lon: number | null,
+  units: UnitWithPosition[],
+): { unit: UnitWithPosition; distance_km: number } | null {
+  if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  let best: { unit: UnitWithPosition; distance_km: number } | null = null;
+  for (const unit of units) {
+    if (unit.availability === "unavailable") continue;
+    if (unit.last_latitude == null || unit.last_longitude == null) continue;
+    if (!Number.isFinite(unit.last_latitude) || !Number.isFinite(unit.last_longitude)) continue;
+    const distance_km = haversineKm(lat, lon, unit.last_latitude, unit.last_longitude);
+    if (!best || distance_km < best.distance_km) best = { unit, distance_km };
+  }
+  return best;
 }
 
 export type DistrictPoint = { district: string; latitude: number; longitude: number };

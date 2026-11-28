@@ -5,6 +5,7 @@ import { ErrorText, LoadingBlock, Muted } from "@/components/ui";
 import { LeafletMapFrame } from "@/components/LeafletMapFrame";
 import { ApiError } from "@/lib/api";
 import { coordsOf } from "@/lib/coords";
+import { api } from "@/lib/api";
 import { fetchLights, fetchReports, fetchSos, getCurrentPosition } from "@/lib/suraksha";
 import { buildSurakshaMapHtml, type MapPin } from "@/lib/surakshaMapHtml";
 import { colors, radii } from "@/constants/theme";
@@ -13,9 +14,10 @@ type Props = {
   title?: string;
   /** When false, skip SOS fetch (citizen map). Lights/reports still load. */
   includeOps?: boolean;
+  includeHotspots?: boolean;
 };
 
-export function SurakshaMap({ title = "Safety map", includeOps = true }: Props) {
+export function SurakshaMap({ title = "Safety map", includeOps = true, includeHotspots = true }: Props) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -31,9 +33,18 @@ export function SurakshaMap({ title = "Safety map", includeOps = true }: Props) 
       const reportsP = fetchReports().catch(() => emptyReports);
       const sosP = includeOps ? fetchSos().catch(() => emptySos) : Promise.resolve(emptySos);
       const lightsP = fetchLights().catch(() => emptyLights);
+      const hotspotsP = includeHotspots
+        ? api<unknown>("/api/suraksha/analysis/hotspots").catch(() => [])
+        : Promise.resolve([]);
       const locP = getCurrentPosition();
 
-      const [reports, sos, lights, myLoc] = await Promise.all([reportsP, sosP, lightsP, locP]);
+      const [reports, sos, lights, hotspotsRaw, myLoc] = await Promise.all([
+        reportsP,
+        sosP,
+        lightsP,
+        hotspotsP,
+        locP,
+      ]);
 
       const pins: MapPin[] = [];
       for (const r of reports.reports) {
@@ -57,6 +68,17 @@ export function SurakshaMap({ title = "Safety map", includeOps = true }: Props) 
         if (!c) continue;
         pins.push({ id: l.id, lat: c.lat, lon: c.lon, color: "#CA8A04", label: `Streetlight · ${l.fault} · ${l.status}` });
       }
+      const hotspots = Array.isArray(hotspotsRaw) ? hotspotsRaw : [];
+      for (const h of hotspots as { hotspot_id?: string; latitude?: number; longitude?: number; risk_level?: string; area?: string }[]) {
+        if (h.latitude == null || h.longitude == null) continue;
+        pins.push({
+          id: h.hotspot_id || `hs-${h.latitude}`,
+          lat: h.latitude,
+          lon: h.longitude,
+          color: h.risk_level === "High" ? "#BE123C" : h.risk_level === "Medium" ? "#C2410C" : "#4338CA",
+          label: `Hotspot · ${h.area || h.hotspot_id || "area"} · ${h.risk_level || ""}`,
+        });
+      }
 
       setPinCount(pins.length);
       setHtml(buildSurakshaMapHtml({ pins, myLoc, title }));
@@ -65,7 +87,7 @@ export function SurakshaMap({ title = "Safety map", includeOps = true }: Props) 
     } finally {
       setLoading(false);
     }
-  }, [includeOps, title]);
+  }, [includeHotspots, includeOps, title]);
 
   useFocusEffect(
     useCallback(() => {
@@ -92,7 +114,9 @@ export function SurakshaMap({ title = "Safety map", includeOps = true }: Props) 
       <View style={styles.mapWrap}>{frame}</View>
       <View style={styles.legend}>
         <Muted>
-          {pinCount} locations shown · Your location is optional
+          {pinCount === 0
+            ? "No map pins yet — file a report or wait for verified hotspot layers."
+            : `${pinCount} locations · reports, hotspots, and your own pins when available`}
         </Muted>
       </View>
     </View>

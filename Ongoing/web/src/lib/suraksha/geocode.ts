@@ -85,3 +85,27 @@ export async function enrichPlace(base: LocationFix): Promise<LocationFix> {
     return { ...base, geocode_status: "unavailable", display_name: formatLocation({ ...base, state: "Karnataka" }) };
   }
 }
+
+/** Optional driving ETA via public OSRM. Fail-open (returns null). */
+export async function osrmDrivingEtaMinutes(
+  fromLat: number,
+  fromLon: number,
+  toLat: number,
+  toLon: number,
+): Promise<number | null> {
+  if (process.env.SURAKSHA_SKIP_OSRM === "1") return null;
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=false`;
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "SurakshaSetu/1.0 (academic demo)" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const pack = (await res.json()) as { routes?: { duration?: number }[] };
+    const seconds = pack.routes?.[0]?.duration;
+    if (seconds == null || !Number.isFinite(seconds)) return null;
+    return Math.max(1, Math.round(seconds / 60));
+  } catch {
+    return null;
+  }
+}

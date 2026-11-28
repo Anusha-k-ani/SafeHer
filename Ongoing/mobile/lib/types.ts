@@ -111,8 +111,11 @@ export type PatrolUnit = {
   member_user_id: string;
   availability: "available" | "assigned" | "unavailable";
   simulated: true;
-  location_status: "unavailable";
+  location_status: "unavailable" | "depot" | "duty";
   location_note: string;
+  last_latitude?: number | null;
+  last_longitude?: number | null;
+  last_location_at?: string | null;
 };
 
 export type PatrolTask = {
@@ -200,18 +203,22 @@ export type AuthUser = {
   name: string;
   role: Role;
   username: string;
+  /** True when using an anonymous citizen session (no account). */
+  guest?: boolean;
 };
 
 export type LoginKind = "user" | "authority";
 
 export type AuditEntry = Audit;
 
+export function isMobileRole(role: Role): boolean {
+  return role === "public" || role === "patrol";
+}
+
 export function homeFor(role: Role): string {
   if (role === "public") return "/(citizen)/(tabs)";
   if (role === "patrol") return "/(patrol)";
-  if (role === "municipal") return "/(municipal)";
-  if (role === "admin") return "/(admin)/(tabs)";
-  return "/(authority)/(tabs)";
+  return "/web-admin";
 }
 
 export function isAuthorityRole(role: Role): boolean {

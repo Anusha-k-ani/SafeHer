@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { INCIDENT_CATEGORIES } from "./domain";
-import { enrichPlace } from "./geocode";
+import { loadDurable, saveDurable, type SurakshaDb } from "./persist";
+import { enrichPlace, osrmDrivingEtaMinutes } from "./geocode";
 import path from "path";
 import {
   DEMO_USERS,
@@ -13,6 +14,7 @@ import {
   moveLight,
   moveSos,
   moveTask,
+  suggestNearestUnit,
   type DistrictPoint,
   type LightStatus,
   type LocationFix,
@@ -79,8 +81,11 @@ export type PatrolUnit = {
   member_user_id: string;
   availability: "available" | "assigned" | "unavailable";
   simulated: true;
-  location_status: "unavailable";
+  location_status: "unavailable" | "depot" | "duty";
   location_note: string;
+  last_latitude: number | null;
+  last_longitude: number | null;
+  last_location_at: string | null;
 };
 
 export type PatrolTask = {
@@ -147,106 +152,15 @@ export type RiskSubscription = {
 
 export type Audit = { id: string; at: string; actor_id: string; action: string; target: string; detail: string };
 
-type Db = {
-  reports: IncidentReport[];
-  sos: SosAlert[];
-  units: PatrolUnit[];
-  tasks: PatrolTask[];
-  lights: StreetlightReport[];
-  notices: Notice[];
-  messages: ReportMessage[];
-  risk_subscriptions: RiskSubscription[];
-  audit: Audit[];
-  client_keys: string[];
-  seq: number;
-};
+type Db = SurakshaDb;
 
-function filePath(): string {
-  if (process.env.SURAKSHA_STORE) return process.env.SURAKSHA_STORE;
-  // Vercel serverless FS is ephemeral; /tmp is writable within an instance.
-  if (process.env.VERCEL) return path.join("/tmp", "suraksha-store.json");
-  return path.join(process.cwd(), "data", "suraksha-store.json");
+async function load(): Promise<Db> {
+  return loadDurable();
 }
 
-function empty(): Db {
-  return {
-    reports: [],
-    sos: [],
-    units: [
-      {
-        id: "unit-demo-kalaburagi",
-        name: "Demo patrol unit",
-        district: "Kalaburagi",
-        member_user_id: "u-patrol",
-        availability: "available",
-        simulated: true,
-        location_status: "unavailable",
-        location_note: "Simulated unit for the presentation. No live GPS position is stored.",
-      },
-    ],
-    tasks: [],
-    lights: [],
-    notices: [],
-    messages: [],
-    risk_subscriptions: [],
-    audit: [],
-    client_keys: [],
-    seq: 1,
-  };
+async function save(db: Db) {
+  await saveDurable(db);
 }
-
-function normalizeNotice(row: Partial<Notice> & { id: string; user_id: string; title: string; body: string }): Notice {
-  const read = Boolean(row.read);
-  return {
-    id: row.id,
-    user_id: row.user_id,
-    title: row.title,
-    body: row.body,
-    delivery: "in_app_only",
-    status: row.status || (read ? "read" : "delivered"),
-    kind: row.kind || "general",
-    event_key: row.event_key || `legacy:${row.id}`,
-    related_id: row.related_id ?? null,
-    created_at: row.created_at || new Date().toISOString(),
-    read,
-    read_at: row.read_at ?? (read ? row.created_at || null : null),
-  };
-}
-
-function load(): Db {
-  const file = filePath();
-  if (!existsSync(file)) return empty();
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<Db>;
-    if (!parsed || !Array.isArray(parsed.reports)) return empty();
-    const base = empty();
-    return {
-      ...base,
-      ...parsed,
-      reports: parsed.reports.map((row) => ({
-        ...row,
-        flag_reason: row.flag_reason ?? null,
-        client_id: row.client_id ?? null,
-        review_history: Array.isArray(row.review_history) ? row.review_history : [],
-      })),
-      notices: Array.isArray(parsed.notices) ? parsed.notices.map((n) => normalizeNotice(n as Notice)) : [],
-      messages: Array.isArray(parsed.messages) ? parsed.messages : [],
-      risk_subscriptions: Array.isArray(parsed.risk_subscriptions) ? parsed.risk_subscriptions : [],
-      client_keys: Array.isArray(parsed.client_keys) ? parsed.client_keys : [],
-    };
-  } catch {
-    throw new Error("Operational store could not be read. Check suraksha-store.json.");
-  }
-}
-
-function save(db: Db) {
-  const file = filePath();
-  mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(db, null, 2));
-  renameSync(tmp, file);
-}
-
 
 function nextId(db: Db, prefix: string): string {
   const id = `${prefix}-${String(db.seq).padStart(4, "0")}`;
@@ -344,7 +258,7 @@ export async function createReport(ownerId: string, input: { category: string; w
   if ((input.description || "").trim().length < 8) {
     throw new Error("Please describe what happened in at least a short sentence.");
   }
-  const db = load();
+  const db = await load();
   if (input.client_id) {
     const key = `${ownerId}:${input.client_id}`;
     if (db.client_keys.includes(key)) throw new Error("This submission was already received.");
@@ -378,12 +292,12 @@ export async function createReport(ownerId: string, input: { category: string; w
     related_id: row.id,
   });
   audit(db, ownerId, "report.create", row.id, row.category);
-  save(db);
+  await save(db);
   return row;
 }
 
-export function listReports(role: Role, userId: string): IncidentReport[] {
-  const db = load();
+export async function listReports(role: Role, userId: string): Promise<IncidentReport[]> {
+  const db = await load();
   if (role === "public" || role === "patrol") return db.reports.filter((r) => r.owner_id === userId);
   if (role === "municipal") return [];
   return db.reports;
@@ -396,9 +310,9 @@ const STATUS_LABEL: Record<IncidentStatus, string> = {
   flagged: "Flagged",
 };
 
-export function reviewReport(actor: { id: string; role: Role }, id: string, status: IncidentStatus, reason?: string) {
+export async function reviewReport(actor: { id: string; role: Role }, id: string, status: IncidentStatus, reason?: string) {
   if (!canReviewIncidents(actor.role)) throw new Error("Not allowed to review incidents.");
-  const db = load();
+  const db = await load();
   const row = db.reports.find((r) => r.id === id);
   if (!row) throw new Error("Report not found.");
   if (!Array.isArray(row.review_history)) row.review_history = [];
@@ -408,7 +322,8 @@ export function reviewReport(actor: { id: string; role: Role }, id: string, stat
     verified: [],
     flagged: ["under_review"],
   };
-  if (!allowed[row.status].includes(status)) throw new Error(`Cannot move from ${row.status} to ${status}`);
+  const fromStatus = row.status as IncidentStatus;
+  if (!allowed[fromStatus].includes(status)) throw new Error(`Cannot move from ${row.status} to ${status}`);
   let note = "";
   if (status === "under_review") note = "Officer started review.";
   if (status === "verified") note = "Officer verified this report.";
@@ -432,12 +347,54 @@ export function reviewReport(actor: { id: string; role: Role }, id: string, stat
       related_id: id,
     },
   );
-  save(db);
+
+  let followUpTask: PatrolTask | null = null;
+  if (status === "verified") {
+    const lat = row.location?.latitude ?? null;
+    const lon = row.location?.longitude ?? null;
+    const nearest = suggestNearestUnit(lat, lon, db.units);
+    if (nearest && nearest.unit.availability === "available") {
+      const unit = db.units.find((u) => u.id === nearest.unit.id)!;
+      followUpTask = {
+        id: nextId(db, "TSK"),
+        type: "Attend a current incident",
+        status: "notified",
+        unit_id: unit.id,
+        district: row.location.district,
+        latitude: lat,
+        longitude: lon,
+        instruction: `Follow-up for verified report ${row.id} (~${nearest.distance_km.toFixed(1)} km). In-app task only — not radio dispatch.`,
+        sos_id: null,
+        report_id: row.id,
+        history: [
+          { at: new Date().toISOString(), by: actor.id, status: "created", note: "auto after verify" },
+          { at: new Date().toISOString(), by: actor.id, status: "notified", note: "nearest unit" },
+        ],
+        created_at: new Date().toISOString(),
+      };
+      unit.availability = "assigned";
+      db.tasks.unshift(followUpTask);
+      notify(db, unit.member_user_id, "New task assigned", `${followUpTask.id} — verified report ${row.id}.`, {
+        event_key: `task.verified:${followUpTask.id}`,
+        kind: "assignment",
+        related_id: followUpTask.id,
+      });
+      audit(db, actor.id, "task.auto_verify", followUpTask.id, unit.id);
+    } else {
+      notifyAuthorities(db, "Verified report needs patrol follow-up", `${row.id} — no on-duty unit with position.`, {
+        event_key: `report.verified.needs_patrol:${row.id}`,
+        kind: "assignment",
+        related_id: row.id,
+      });
+    }
+  }
+
+  await save(db);
   return row;
 }
 
 export async function createSos(ownerId: string, lat: number | null, lon: number | null): Promise<SosAlert> {
-  const db = load();
+  const db = await load();
   const recent = db.sos.find((row) => {
     if (row.owner_id !== ownerId || ["resolved", "cancelled"].includes(row.status)) return false;
     if (Date.now() - Date.parse(row.created_at) >= 90_000) return false;
@@ -451,7 +408,17 @@ export async function createSos(ownerId: string, lat: number | null, lon: number
       row.location.longitude.toFixed(4) === lon.toFixed(4);
     return sameMissing || samePoint;
   });
-  if (recent) return recent;
+  if (recent) {
+    // Dedupe hits can outlive a lost task row after isolate/file skew — heal before return.
+    if (recent.assigned_unit_id && !db.tasks.some((t) => t.sos_id === recent.id)) {
+      const unit = db.units.find((u) => u.id === recent.assigned_unit_id);
+      if (unit) {
+        applySosAssignment(db, "system-nearest", recent, unit, "Nearest on-duty auto-assign (healed). Not live CAD.");
+        await save(db);
+      }
+    }
+    return recent;
+  }
   const location = await enrichPlace(matchDistrict(lat, lon, districtPoints()));
   let status: SosStatus = "created";
   let message = "Your emergency report was saved in SurakshaSetu. Call 112 if you are in danger.";
@@ -462,13 +429,32 @@ export async function createSos(ownerId: string, lat: number | null, lon: number
     status = moveSos(status, "notification_attempted");
     message = "Your emergency report was saved and authorities can view it in SurakshaSetu. This does not call 112 or send SMS.";
   }
-  const unit = db.units.find((u) => u.availability === "available" && u.district === location.district) || null;
+  // Ensure demo/legacy units have a depot position so nearest works after cold upgrades.
+  for (const u of db.units) {
+    if (u.last_latitude == null || u.last_longitude == null) {
+      const depot = districtPoints().find((d) => d.district === u.district);
+      if (depot) {
+        u.last_latitude = depot.latitude;
+        u.last_longitude = depot.longitude;
+        u.last_location_at = u.last_location_at || new Date().toISOString();
+        u.location_status = u.location_status === "unavailable" ? "depot" : u.location_status;
+      }
+    }
+  }
+  const nearest = suggestNearestUnit(location.latitude, location.longitude, db.units);
+  let suggested = nearest ? db.units.find((u) => u.id === nearest.unit.id) || null : null;
+  if (!suggested) {
+    suggested =
+      db.units.find((u) => u.availability === "available" && u.district === location.district) ||
+      db.units.find((u) => u.availability === "available") ||
+      null;
+  }
   const row: SosAlert = {
     id: nextId(db, "SOS"),
     owner_id: ownerId,
     status,
     location,
-    suggested_unit_id: unit?.id ?? null,
+    suggested_unit_id: suggested?.id ?? null,
     assigned_unit_id: null,
     simulated_dispatch: true,
     user_message: message,
@@ -486,20 +472,41 @@ export async function createSos(ownerId: string, lat: number | null, lon: number
     kind: "sos_submitted",
     related_id: row.id,
   });
-  if (unit) {
-    notify(db, unit.member_user_id, "Emergency report in your district", `${row.id} is waiting for assignment.`, {
-      event_key: `sos.created.patrol:${row.id}:${unit.id}`,
+  audit(db, ownerId, "sos.create", row.id, status);
+
+  // Auto-assign nearest on-duty unit (in-app only).
+  if (suggested && suggested.availability === "available" && location.latitude != null && location.longitude != null) {
+    let etaNote = nearest ? `~${nearest.distance_km.toFixed(1)} km crow-flies` : "";
+    if (suggested.last_latitude != null && suggested.last_longitude != null) {
+      const eta = await osrmDrivingEtaMinutes(
+        suggested.last_latitude,
+        suggested.last_longitude,
+        location.latitude,
+        location.longitude,
+      );
+      if (eta != null) etaNote = `${etaNote}; OSRM ~${eta} min drive`.replace(/^; /, "");
+    }
+    applySosAssignment(db, "system-nearest", row, suggested, `Nearest on-duty auto-assign (${etaNote}). Not live CAD.`);
+    row.user_message = `${message} Nearest patrol unit was assigned in-app (${etaNote || "distance unknown"}). This does not call 112.`;
+    notify(db, ownerId, "Emergency report update", row.user_message, {
+      event_key: `sos.auto_assign.owner:${row.id}`,
+      kind: "sos_status",
+      related_id: row.id,
+    });
+  } else if (suggested) {
+    notify(db, suggested.member_user_id, "Emergency report near your unit", `${row.id} suggested — waiting for supervisor if not auto-assigned.`, {
+      event_key: `sos.created.patrol:${row.id}:${suggested.id}`,
       kind: "sos_submitted",
       related_id: row.id,
     });
   }
-  audit(db, ownerId, "sos.create", row.id, status);
-  save(db);
+
+  await save(db);
   return row;
 }
 
-export function listSos(role: Role, userId: string): SosAlert[] {
-  const db = load();
+export async function listSos(role: Role, userId: string): Promise<SosAlert[]> {
+  const db = await load();
   if (role === "public") return db.sos.filter((s) => s.owner_id === userId);
   if (role === "municipal") return [];
   if (role === "patrol") {
@@ -509,12 +516,7 @@ export function listSos(role: Role, userId: string): SosAlert[] {
   return db.sos;
 }
 
-export function assignSos(actor: { id: string; role: Role }, sosId: string, unitId: string) {
-  if (!canCommandPatrol(actor.role)) throw new Error("Only a supervisor can assign a patrol unit.");
-  const db = load();
-  const alert = db.sos.find((s) => s.id === sosId);
-  const unit = db.units.find((u) => u.id === unitId);
-  if (!alert || !unit) throw new Error("Alert or unit not found.");
+function applySosAssignment(db: Db, actorId: string, alert: SosAlert, unit: PatrolUnit, instruction: string): PatrolTask {
   if (unit.availability === "unavailable") throw new Error("That unit is unavailable.");
   if (alert.status === "location_unavailable" || alert.status === "notification_failed" || alert.status === "created") {
     if (alert.status === "notification_failed" || alert.status === "created") {
@@ -525,8 +527,9 @@ export function assignSos(actor: { id: string; role: Role }, sosId: string, unit
   }
   if (alert.status === "escalated") alert.status = moveSos("escalated", "acknowledged");
   if (alert.status === "notification_attempted") alert.status = moveSos("notification_attempted", "acknowledged");
-  alert.status = moveSos(alert.status, "unit_assigned");
+  if (alert.status !== "unit_assigned") alert.status = moveSos(alert.status, "unit_assigned");
   alert.assigned_unit_id = unit.id;
+  alert.suggested_unit_id = alert.suggested_unit_id || unit.id;
   alert.updated_at = new Date().toISOString();
   unit.availability = "assigned";
   const task: PatrolTask = {
@@ -537,13 +540,15 @@ export function assignSos(actor: { id: string; role: Role }, sosId: string, unit
     district: alert.location.district,
     latitude: alert.location.latitude,
     longitude: alert.location.longitude,
-    instruction: "Assigned in SurakshaSetu. This is not a live radio dispatch.",
+    instruction: instruction.slice(0, 300),
     sos_id: alert.id,
     report_id: null,
-    history: [{ at: new Date().toISOString(), by: actor.id, status: "notified", note: "Supervisor assignment" }],
+    history: [
+      { at: new Date().toISOString(), by: actorId, status: "created", note: "created" },
+      { at: new Date().toISOString(), by: actorId, status: "notified", note: instruction.slice(0, 120) },
+    ],
     created_at: new Date().toISOString(),
   };
-  task.history.unshift({ at: task.created_at, by: actor.id, status: "created", note: "created" });
   db.tasks.unshift(task);
   notify(db, unit.member_user_id, "New assignment", `${task.id} — Respond to emergency report ${alert.id}.`, {
     event_key: `sos.assign.patrol:${alert.id}:${unit.id}`,
@@ -555,13 +560,23 @@ export function assignSos(actor: { id: string; role: Role }, sosId: string, unit
     kind: "sos_status",
     related_id: alert.id,
   });
-  audit(db, actor.id, "sos.assign", alert.id, unit.id);
-  save(db);
+  audit(db, actorId, "sos.assign", alert.id, unit.id);
+  return task;
+}
+
+export async function assignSos(actor: { id: string; role: Role }, sosId: string, unitId: string) {
+  if (!canCommandPatrol(actor.role)) throw new Error("Only a supervisor can assign a patrol unit.");
+  const db = await load();
+  const alert = db.sos.find((s) => s.id === sosId);
+  const unit = db.units.find((u) => u.id === unitId);
+  if (!alert || !unit) throw new Error("Alert or unit not found.");
+  const task = applySosAssignment(db, actor.id, alert, unit, "Assigned in SurakshaSetu. This is not a live radio dispatch.");
+  await save(db);
   return { alert, task };
 }
 
-export function advanceSos(actor: { id: string; role: Role }, sosId: string, to: SosStatus) {
-  const db = load();
+export async function advanceSos(actor: { id: string; role: Role }, sosId: string, to: SosStatus) {
+  const db = await load();
   const alert = db.sos.find((s) => s.id === sosId);
   if (!alert) throw new Error("Alert not found.");
   const patrolOwns = db.units.some((u) => u.member_user_id === actor.id && u.id === alert.assigned_unit_id);
@@ -585,29 +600,43 @@ export function advanceSos(actor: { id: string; role: Role }, sosId: string, to:
     kind: "sos_status",
     related_id: sosId,
   });
-  save(db);
+  await save(db);
   return alert;
 }
 
-export function listUnits(): PatrolUnit[] {
-  return load().units;
+export async function listUnits(): Promise<PatrolUnit[]> {
+  return (await load()).units;
 }
 
-export function setUnitAvailability(actor: { id: string; role: Role }, unitId: string, availability: PatrolUnit["availability"]) {
-  const db = load();
+export async function setUnitAvailability(
+  actor: { id: string; role: Role },
+  unitId: string,
+  availability: PatrolUnit["availability"],
+  position?: { lat?: number | null; lon?: number | null },
+) {
+  const db = await load();
   const unit = db.units.find((u) => u.id === unitId);
   if (!unit) throw new Error("Unit not found.");
   const self = actor.role === "patrol" && unit.member_user_id === actor.id;
   if (!self && !canCommandPatrol(actor.role)) throw new Error("Not allowed to change this unit.");
   unit.availability = availability;
+  const lat = position?.lat;
+  const lon = position?.lon;
+  if (typeof lat === "number" && typeof lon === "number" && Number.isFinite(lat) && Number.isFinite(lon)) {
+    unit.last_latitude = lat;
+    unit.last_longitude = lon;
+    unit.last_location_at = new Date().toISOString();
+    unit.location_status = availability === "unavailable" ? "depot" : "duty";
+    unit.location_note = "Last known position from patrol duty start (device GPS).";
+  }
   audit(db, actor.id, "unit.availability", unitId, availability);
-  save(db);
+  await save(db);
   return unit;
 }
 
-export function createTask(actor: { id: string; role: Role }, input: { type: string; unit_id: string; instruction: string; district: string | null; latitude: number | null; longitude: number | null; report_id: string | null }) {
+export async function createTask(actor: { id: string; role: Role }, input: { type: string; unit_id: string; instruction: string; district: string | null; latitude: number | null; longitude: number | null; report_id: string | null }) {
   if (!canCommandPatrol(actor.role)) throw new Error("Only a supervisor can create patrol tasks.");
-  const db = load();
+  const db = await load();
   const unit = db.units.find((u) => u.id === input.unit_id);
   if (!unit) throw new Error("Unit not found.");
   const task: PatrolTask = {
@@ -635,12 +664,12 @@ export function createTask(actor: { id: string; role: Role }, input: { type: str
     related_id: task.id,
   });
   audit(db, actor.id, "task.create", task.id, task.type);
-  save(db);
+  await save(db);
   return task;
 }
 
-export function listTasks(role: Role, userId: string): PatrolTask[] {
-  const db = load();
+export async function listTasks(role: Role, userId: string): Promise<PatrolTask[]> {
+  const db = await load();
   if (role === "municipal" || role === "public") return [];
   if (role === "patrol") {
     const mine = db.units.filter((u) => u.member_user_id === userId).map((u) => u.id);
@@ -649,8 +678,8 @@ export function listTasks(role: Role, userId: string): PatrolTask[] {
   return db.tasks;
 }
 
-export function advanceTask(actor: { id: string; role: Role }, taskId: string, to: TaskStatus, note: string) {
-  const db = load();
+export async function advanceTask(actor: { id: string; role: Role }, taskId: string, to: TaskStatus, note: string) {
+  const db = await load();
   const task = db.tasks.find((t) => t.id === taskId);
   if (!task) throw new Error("Task not found.");
   const unit = db.units.find((u) => u.id === task.unit_id);
@@ -665,13 +694,13 @@ export function advanceTask(actor: { id: string; role: Role }, taskId: string, t
   if ((to === "completed" || to === "cancelled" || to === "declined") && unit) unit.availability = "available";
   if (to === "unavailable" && unit) unit.availability = "unavailable";
   audit(db, actor.id, "task.status", taskId, `${previousUnit || ""} ${to}`);
-  save(db);
+  await save(db);
   return task;
 }
 
-export function reassignTask(actor: { id: string; role: Role }, taskId: string, unitId: string) {
+export async function reassignTask(actor: { id: string; role: Role }, taskId: string, unitId: string) {
   if (!canCommandPatrol(actor.role)) throw new Error("Only a supervisor can reassign.");
-  const db = load();
+  const db = await load();
   const task = db.tasks.find((t) => t.id === taskId);
   const unit = db.units.find((u) => u.id === unitId);
   if (!task || !unit) throw new Error("Task or unit not found.");
@@ -689,12 +718,12 @@ export function reassignTask(actor: { id: string; role: Role }, taskId: string, 
     related_id: taskId,
   });
   audit(db, actor.id, "task.reassign", taskId, unit.id);
-  save(db);
+  await save(db);
   return task;
 }
 
-export function createLight(ownerId: string, input: { fault: string; description?: string; lat: number | null; lon: number | null }): StreetlightReport {
-  const db = load();
+export async function createLight(ownerId: string, input: { fault: string; description?: string; lat: number | null; lon: number | null }): Promise<StreetlightReport> {
+  const db = await load();
   const row: StreetlightReport = {
     id: nextId(db, "LGT"),
     owner_id: ownerId,
@@ -719,20 +748,20 @@ export function createLight(ownerId: string, input: { fault: string; description
     related_id: row.id,
   });
   audit(db, ownerId, "light.create", row.id, input.fault);
-  save(db);
+  await save(db);
   return row;
 }
 
-export function listLights(role: Role, userId: string): StreetlightReport[] {
-  const db = load();
+export async function listLights(role: Role, userId: string): Promise<StreetlightReport[]> {
+  const db = await load();
   if (role === "public") return db.lights.filter((l) => l.owner_id === userId);
   if (role === "patrol") return [];
   if (canManageLights(role)) return db.lights;
   return [];
 }
 
-export function advanceLight(actor: { id: string; role: Role }, id: string, to: LightStatus, reason?: string) {
-  const db = load();
+export async function advanceLight(actor: { id: string; role: Role }, id: string, to: LightStatus, reason?: string) {
+  const db = await load();
   const row = db.lights.find((l) => l.id === id);
   if (!row) throw new Error("Streetlight report not found.");
   const policeStep = to === "under_review" || to === "forwarded" || to === "awaiting_verification" || to === "verified_closed";
@@ -765,15 +794,15 @@ export function advanceLight(actor: { id: string; role: Role }, id: string, to: 
     related_id: id,
   });
   audit(db, actor.id, "light.status", id, to);
-  save(db);
+  await save(db);
   return row;
 }
 
-export function reportLightToPolice(actor: { id: string; role: Role }, id: string) {
+export async function reportLightToPolice(actor: { id: string; role: Role }, id: string) {
   if (actor.role !== "municipal" && actor.role !== "admin") {
     throw new Error("Only municipal staff can report a finished repair to the authority.");
   }
-  const db = load();
+  const db = await load();
   const row = db.lights.find((l) => l.id === id);
   if (!row) throw new Error("Streetlight report not found.");
   if (row.status === "rejected" || row.status === "verified_closed") throw new Error("This complaint is already closed.");
@@ -792,31 +821,31 @@ export function reportLightToPolice(actor: { id: string; role: Role }, id: strin
     related_id: id,
   });
   audit(db, actor.id, "light.report_to_police", id, "awaiting_verification");
-  save(db);
+  await save(db);
   return row;
 }
 
-export function listNotices(userId: string): Notice[] {
-  return load().notices.filter((n) => n.user_id === userId);
+export async function listNotices(userId: string): Promise<Notice[]> {
+  return (await load()).notices.filter((n) => n.user_id === userId);
 }
 
-export function unreadNoticeCount(userId: string): number {
-  return load().notices.filter((n) => n.user_id === userId && !n.read).length;
+export async function unreadNoticeCount(userId: string): Promise<number> {
+  return (await load()).notices.filter((n) => n.user_id === userId && !n.read).length;
 }
 
-export function markNoticeRead(userId: string, noticeId: string): Notice {
-  const db = load();
+export async function markNoticeRead(userId: string, noticeId: string): Promise<Notice> {
+  const db = await load();
   const row = db.notices.find((n) => n.id === noticeId && n.user_id === userId);
   if (!row) throw new Error("Notification not found.");
   row.read = true;
   row.status = "read";
   row.read_at = new Date().toISOString();
-  save(db);
+  await save(db);
   return row;
 }
 
-export function markAllNoticesRead(userId: string): { updated: number } {
-  const db = load();
+export async function markAllNoticesRead(userId: string): Promise<{ updated: number }> {
+  const db = await load();
   const now = new Date().toISOString();
   let updated = 0;
   for (const row of db.notices) {
@@ -826,7 +855,7 @@ export function markAllNoticesRead(userId: string): { updated: number } {
     row.read_at = now;
     updated += 1;
   }
-  save(db);
+  await save(db);
   return { updated };
 }
 
@@ -836,19 +865,19 @@ function canAccessReport(actor: { id: string; role: Role }, report: IncidentRepo
   return false;
 }
 
-export function listMessages(actor: { id: string; role: Role }, reportId: string): ReportMessage[] {
-  const db = load();
+export async function listMessages(actor: { id: string; role: Role }, reportId: string): Promise<ReportMessage[]> {
+  const db = await load();
   const report = db.reports.find((r) => r.id === reportId);
   if (!report) throw new Error("Report not found.");
   if (!canAccessReport(actor, report)) throw new Error("Not allowed to view this conversation.");
   return db.messages.filter((m) => m.report_id === reportId).sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
-export function postMessage(actor: { id: string; role: Role }, reportId: string, body: string): ReportMessage {
+export async function postMessage(actor: { id: string; role: Role }, reportId: string, body: string): Promise<ReportMessage> {
   const text = (body || "").trim();
   if (text.length < 1) throw new Error("Message body is required.");
   if (text.length > 1000) throw new Error("Message is too long.");
-  const db = load();
+  const db = await load();
   const report = db.reports.find((r) => r.id === reportId);
   if (!report) throw new Error("Report not found.");
   if (!canAccessReport(actor, report)) throw new Error("Not allowed to message on this report.");
@@ -875,12 +904,12 @@ export function postMessage(actor: { id: string; role: Role }, reportId: string,
     });
   }
   audit(db, actor.id, "message.create", row.id, reportId);
-  save(db);
+  await save(db);
   return row;
 }
 
-export function markMessagesRead(actor: { id: string; role: Role }, reportId: string): { updated: number } {
-  const db = load();
+export async function markMessagesRead(actor: { id: string; role: Role }, reportId: string): Promise<{ updated: number }> {
+  const db = await load();
   const report = db.reports.find((r) => r.id === reportId);
   if (!report) throw new Error("Report not found.");
   if (!canAccessReport(actor, report)) throw new Error("Not allowed.");
@@ -891,18 +920,18 @@ export function markMessagesRead(actor: { id: string; role: Role }, reportId: st
     msg.read_by.push(actor.id);
     updated += 1;
   }
-  save(db);
+  await save(db);
   return { updated };
 }
 
-export function listRiskSubscriptions(userId: string): RiskSubscription[] {
-  return load().risk_subscriptions.filter((s) => s.user_id === userId);
+export async function listRiskSubscriptions(userId: string): Promise<RiskSubscription[]> {
+  return (await load()).risk_subscriptions.filter((s) => s.user_id === userId);
 }
 
-export function upsertRiskSubscription(userId: string, area: string): RiskSubscription {
+export async function upsertRiskSubscription(userId: string, area: string): Promise<RiskSubscription> {
   const label = area.trim();
   if (label.length < 2) throw new Error("Choose an area or district to subscribe.");
-  const db = load();
+  const db = await load();
   const existing = db.risk_subscriptions.find(
     (s) => s.user_id === userId && s.area.toLowerCase() === label.toLowerCase(),
   );
@@ -915,22 +944,22 @@ export function upsertRiskSubscription(userId: string, area: string): RiskSubscr
   };
   db.risk_subscriptions.unshift(row);
   audit(db, userId, "risk_subscription.create", row.id, label);
-  save(db);
+  await save(db);
   return row;
 }
 
-export function removeRiskSubscription(userId: string, subscriptionId: string): { ok: true } {
-  const db = load();
+export async function removeRiskSubscription(userId: string, subscriptionId: string): Promise<{ ok: true }> {
+  const db = await load();
   const idx = db.risk_subscriptions.findIndex((s) => s.id === subscriptionId && s.user_id === userId);
   if (idx < 0) throw new Error("Subscription not found.");
   const [removed] = db.risk_subscriptions.splice(idx, 1);
   audit(db, userId, "risk_subscription.remove", removed.id, removed.area);
-  save(db);
+  await save(db);
   return { ok: true };
 }
 
 /** After Module 1 completes, create idempotent Risk Alert notices for authorities + subscribers. */
-export function syncRiskAlertNoticesFromAnalysis(): { created: number } {
+export async function syncRiskAlertNoticesFromAnalysis(): Promise<{ created: number }> {
   const alertsPath = path.join(process.cwd(), "..", "Module1_Analysis", "output", "alerts.json");
   if (!existsSync(alertsPath)) return { created: 0 };
   let alerts: { alert_id: string; area?: string; district?: string; risk_level?: string; report_count?: number; reason?: string }[] = [];
@@ -940,7 +969,7 @@ export function syncRiskAlertNoticesFromAnalysis(): { created: number } {
   } catch {
     return { created: 0 };
   }
-  const db = load();
+  const db = await load();
   let created = 0;
   for (const alert of alerts) {
     if (!alert.alert_id) continue;
@@ -963,17 +992,32 @@ export function syncRiskAlertNoticesFromAnalysis(): { created: number } {
     }
     if (db.notices.length > before) created += db.notices.length - before;
   }
-  save(db);
+  await save(db);
   return { created };
 }
 
-export function listAudit(role: Role): Audit[] {
+export async function listAudit(role: Role, limit = 100): Promise<Audit[]> {
   if (role !== "admin" && role !== "supervisor") return [];
-  return load().audit.slice(0, 100);
+  return (await load()).audit.slice(0, Math.min(Math.max(limit, 1), 2000));
 }
 
-export function overview() {
-  const db = load();
+export async function listSosForExport(role: Role): Promise<SosAlert[]> {
+  if (!canReviewIncidents(role)) return [];
+  return (await load()).sos;
+}
+
+export async function listTasksForExport(role: Role): Promise<PatrolTask[]> {
+  if (!canCommandPatrol(role) && !canReviewIncidents(role)) return [];
+  return (await load()).tasks;
+}
+
+export async function listLightsForExport(role: Role): Promise<StreetlightReport[]> {
+  if (!canManageLights(role)) return [];
+  return (await load()).lights;
+}
+
+export async function overview() {
+  const db = await load();
   return {
     active_sos: db.sos.filter((s) => !["resolved", "cancelled"].includes(s.status)).length,
     unacknowledged_sos: db.sos.filter((s) => ["created", "notification_attempted", "location_unavailable", "notification_failed"].includes(s.status)).length,
@@ -983,5 +1027,96 @@ export function overview() {
     open_lights: db.lights.filter((l) => !["verified_closed", "rejected"].includes(l.status)).length,
     lights_waiting_civic: db.lights.filter((l) => l.status === "forwarded").length,
     simulated: true,
+  };
+}
+
+export async function createUnit(
+  actor: { id: string; role: Role },
+  input: {
+    id?: string;
+    name: string;
+    district: string;
+    member_user_id: string;
+    last_latitude?: number | null;
+    last_longitude?: number | null;
+  },
+): Promise<PatrolUnit> {
+  if (actor.role !== "admin") throw new Error("Only an admin can create patrol units.");
+  const db = await load();
+  const id = (input.id || `unit-${input.district.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom"}`).slice(0, 64);
+  if (db.units.some((u) => u.id === id)) throw new Error("A unit with that id already exists.");
+  const lat = input.last_latitude ?? null;
+  const lon = input.last_longitude ?? null;
+  const unit: PatrolUnit = {
+    id,
+    name: input.name.slice(0, 120),
+    district: input.district.slice(0, 80),
+    member_user_id: input.member_user_id,
+    availability: "available",
+    simulated: true,
+    location_status: lat != null && lon != null ? "depot" : "unavailable",
+    location_note: lat != null && lon != null ? "Depot position set by admin." : "No depot coordinates yet.",
+    last_latitude: lat,
+    last_longitude: lon,
+    last_location_at: lat != null && lon != null ? new Date().toISOString() : null,
+  };
+  db.units.push(unit);
+  audit(db, actor.id, "unit.create", unit.id, unit.name);
+  await save(db);
+  return unit;
+}
+
+export async function updateUnit(
+  actor: { id: string; role: Role },
+  unitId: string,
+  patch: {
+    name?: string;
+    district?: string;
+    member_user_id?: string;
+    last_latitude?: number | null;
+    last_longitude?: number | null;
+    availability?: PatrolUnit["availability"];
+  },
+): Promise<PatrolUnit> {
+  if (actor.role !== "admin" && !canCommandPatrol(actor.role)) throw new Error("Not allowed to update units.");
+  if (actor.role !== "admin" && (patch.name || patch.district || patch.member_user_id)) {
+    throw new Error("Only an admin can edit unit identity.");
+  }
+  const db = await load();
+  const unit = db.units.find((u) => u.id === unitId);
+  if (!unit) throw new Error("Unit not found.");
+  if (patch.name) unit.name = patch.name.slice(0, 120);
+  if (patch.district) unit.district = patch.district.slice(0, 80);
+  if (patch.member_user_id) unit.member_user_id = patch.member_user_id;
+  if (patch.availability) unit.availability = patch.availability;
+  if (patch.last_latitude !== undefined || patch.last_longitude !== undefined) {
+    unit.last_latitude = patch.last_latitude ?? unit.last_latitude;
+    unit.last_longitude = patch.last_longitude ?? unit.last_longitude;
+    if (unit.last_latitude != null && unit.last_longitude != null) {
+      unit.last_location_at = new Date().toISOString();
+      unit.location_status = "depot";
+      unit.location_note = "Depot/duty position updated by authority.";
+    }
+  }
+  audit(db, actor.id, "unit.update", unitId, JSON.stringify(Object.keys(patch)));
+  await save(db);
+  return unit;
+}
+
+export async function resetOpsStore(actor: { id: string; role: Role }) {
+  if (actor.role !== "admin") throw new Error("Only an admin can reset the operational store.");
+  const { resetDurableToSeed } = await import("./persist");
+  return resetDurableToSeed(actor.id);
+}
+
+export async function platformMode() {
+  return {
+    demo_auth: process.env.SURAKSHA_DEMO_AUTH !== "0",
+    pg_store: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() && process.env.SURAKSHA_PG_STORE !== "0"),
+    rate_limit_memory:
+      process.env.SURAKSHA_RATE_LIMIT === "memory" ||
+      process.env.SURAKSHA_DEMO_AUTH === "1" ||
+      process.env.SURAKSHA_NOTIFY === "mock" ||
+      Boolean(process.env.SURAKSHA_STORE),
   };
 }
