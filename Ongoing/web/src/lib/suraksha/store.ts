@@ -162,7 +162,10 @@ type Db = {
 };
 
 function filePath(): string {
-  return process.env.SURAKSHA_STORE || path.join(process.cwd(), "data", "suraksha-store.json");
+  if (process.env.SURAKSHA_STORE) return process.env.SURAKSHA_STORE;
+  // Vercel serverless FS is ephemeral; /tmp is writable within an instance.
+  if (process.env.VERCEL) return path.join("/tmp", "suraksha-store.json");
+  return path.join(process.cwd(), "data", "suraksha-store.json");
 }
 
 function empty(): Db {

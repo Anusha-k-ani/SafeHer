@@ -22,6 +22,9 @@ export default function AuthorityMore() {
           <Button label="Quality" variant="ghost" onPress={() => router.push("/(authority)/quality")} />
           <Button label="Audit" variant="ghost" onPress={() => router.push("/(authority)/audit")} />
           <Button label="Settings" variant="ghost" onPress={() => router.push("/(authority)/settings")} />
+          {user?.role === "admin" ? (
+            <Button label="Admin analytics" variant="secondary" onPress={() => router.push("/(admin)/(tabs)")} />
+          ) : null}
           <Button
             label="Sign out"
             variant="danger"
